@@ -14,6 +14,10 @@ const TABLES = [
   "daily_metrics",
   "daily_insights",
   "push_tokens",
+  "exercises",
+  "workout_templates",
+  "training_sessions",
+  "personal_records",
 ];
 
 async function countRows(userId: string): Promise<Record<string, number>> {
@@ -46,9 +50,10 @@ async function main() {
      values ($1, 'manual', 'weight', 80, 'kg', now(), now(), gen_random_uuid()::text)`,
     [userId],
   );
-  await pool.query(
+  const healthWorkout = await pool.query(
     `insert into workouts (user_id, data_source, workout_type, start_date, end_date, duration_seconds, source_uuid)
-     values ($1, 'healthkit', 'Running', now(), now(), 1800, gen_random_uuid()::text)`,
+     values ($1, 'healthkit', 'Running', now(), now(), 1800, gen_random_uuid()::text)
+     returning id`,
     [userId],
   );
   await pool.query(`insert into daily_metrics (user_id, date, daily_score) values ($1, current_date, 75)`, [
@@ -61,6 +66,42 @@ async function main() {
   await pool.query(
     `insert into push_tokens (user_id, token) values ($1, 'ExponentPushToken[cascade-test]')`,
     [userId],
+  );
+
+  // Gym tracking: a custom exercise used by a template, a session (with a set) and a manual PR,
+  // so the delete also proves the exercise can cascade away while those rows still point at it.
+  // The session also links to the template and to the Apple Health workout, so the two
+  // ON DELETE SET NULL paths run inside the same cascade.
+  const ex = await pool.query(
+    `insert into exercises (user_id, name, category) values ($1, 'Cascade Curl', 'Arms') returning id`,
+    [userId],
+  );
+  const exerciseId = ex.rows[0].id;
+  const tpl = await pool.query(
+    `insert into workout_templates (user_id, name) values ($1, 'Cascade Template') returning id`,
+    [userId],
+  );
+  await pool.query(`insert into template_exercises (template_id, exercise_id, position) values ($1, $2, 0)`, [
+    tpl.rows[0].id,
+    exerciseId,
+  ]);
+  const sess = await pool.query(
+    `insert into training_sessions (user_id, kind, name, started_at, template_id, health_workout_id)
+     values ($1, 'strength', 'Cascade', now(), $2, $3)
+     returning id`,
+    [userId, tpl.rows[0].id, healthWorkout.rows[0].id],
+  );
+  const se = await pool.query(
+    `insert into session_exercises (session_id, exercise_id, position) values ($1, $2, 0) returning id`,
+    [sess.rows[0].id, exerciseId],
+  );
+  await pool.query(
+    `insert into session_sets (session_exercise_id, set_number, reps, weight_kg) values ($1, 1, 10, 20)`,
+    [se.rows[0].id],
+  );
+  await pool.query(
+    `insert into personal_records (user_id, exercise_id, weight_kg, achieved_on) values ($1, $2, 25, current_date)`,
+    [userId, exerciseId],
   );
 
   const before = await countRows(userId);

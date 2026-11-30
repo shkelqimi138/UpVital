@@ -40,6 +40,11 @@ import caffeineRouter from "./routes/caffeine";
 import airQualityRouter from "./routes/air-quality";
 import longevityRouter from "./routes/longevity";
 import legalRouter from "./routes/legal";
+import exercisesRouter from "./routes/exercises";
+import templatesRouter from "./routes/templates";
+import trainingSessionsRouter from "./routes/training-sessions";
+import personalRecordsRouter from "./routes/personal-records";
+import todayRouter from "./routes/today";
 
 const app = express();
 
@@ -131,6 +136,12 @@ app.use(bodyFatRouter);
 app.use(oxygenSaturationRouter);
 app.use(bodyTemperatureRouter);
 app.use(caffeineRouter);
+// Gym tracking (gym-tracker merge, phase 1).
+app.use(exercisesRouter);
+app.use(templatesRouter);
+app.use(trainingSessionsRouter);
+app.use(personalRecordsRouter);
+app.use(todayRouter);
 app.use(airQualityRouter);
 app.use(longevityRouter);
 app.use(legalRouter); // /privacy and /terms → redirect to the website (the only copy)

@@ -178,3 +178,271 @@ create table if not exists contact_messages (
   created_at timestamptz not null default now()
 );
 alter table contact_messages enable row level security;
+
+-- ---------------------------------------------------------------------------
+-- Gym tracking (gym-tracker merge, phase 1 — 2026-11-30)
+--
+-- Logged training lives in its own tables. The `workouts` table above stays what it is: workouts
+-- imported from Apple Health. A logged session can later point at the Apple Health workout it
+-- matches (training_sessions.health_workout_id), so the Watch's heart rate and calories attach to it.
+--
+-- Built-in rows (exercises, starter templates) have user_id NULL and a stable `slug`; the seed at
+-- the bottom of this section upserts them on every `npm run migrate`. User rows have a user_id and
+-- no slug. Units are kg only for now.
+--
+-- Rows that point at an exercise use DEFERRABLE INITIALLY DEFERRED foreign keys. Deleting an account
+-- cascades from auth.users down several paths at once (custom exercises, and the templates/sessions/
+-- PRs that use them); a plain FK is checked mid-cascade and fails if the exercise row happens to go
+-- first. Deferred, it's checked at commit, when the whole cascade is done. It still blocks hard-
+-- deleting an exercise that's in use — the app archives custom exercises instead.
+--
+-- RLS: enabled with NO policies on every table here, so the Supabase API (anon key in the app)
+-- can't read or write them at all. Only the Express backend touches them — it connects as the
+-- table owner and validates every write — the same way the contact_messages table works.
+-- ---------------------------------------------------------------------------
+
+create table if not exists exercises (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users(id) on delete cascade,
+  slug text unique,
+  name text not null check (char_length(name) between 1 and 80),
+  category text not null check (char_length(category) between 1 and 40),
+  muscle text check (char_length(muscle) <= 40),
+  equipment text check (char_length(equipment) <= 40),
+  instructions text check (char_length(instructions) <= 1000),
+  -- A custom exercise is archived, never hard-deleted, so past sessions and PRs keep their name.
+  archived boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check ((user_id is null) = (slug is not null))
+);
+create index if not exists exercises_user_idx on exercises(user_id) where user_id is not null;
+-- No two live custom exercises with the same name (case-insensitive) for one user.
+create unique index if not exists exercises_user_name_uidx
+  on exercises(user_id, lower(name)) where user_id is not null and not archived;
+
+create table if not exists workout_templates (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users(id) on delete cascade,
+  slug text unique,
+  name text not null check (char_length(name) between 1 and 60),
+  -- 'strength' = exercises × sets × reps × kg; 'timed' = a session with just a length (kickboxing…).
+  kind text not null default 'strength' check (kind in ('strength', 'timed')),
+  activity text check (char_length(activity) <= 40),
+  description text check (char_length(description) <= 200),
+  default_duration_minutes integer check (default_duration_minutes between 1 and 1440),
+  -- ISO weekdays (1 = Monday … 7 = Sunday) this template is planned for; drives Today's suggestion.
+  weekdays smallint[] not null default '{}' check (weekdays <@ '{1,2,3,4,5,6,7}'::smallint[]),
+  position integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check ((user_id is null) = (slug is not null))
+);
+create index if not exists workout_templates_user_idx on workout_templates(user_id) where user_id is not null;
+
+create table if not exists template_exercises (
+  id uuid primary key default gen_random_uuid(),
+  template_id uuid not null references workout_templates(id) on delete cascade,
+  exercise_id uuid not null references exercises(id) deferrable initially deferred,
+  position integer not null,
+  sets smallint not null default 3 check (sets between 1 and 20),
+  reps smallint not null default 10 check (reps between 0 and 1000),
+  weight_kg numeric(6, 2) check (weight_kg >= 0 and weight_kg <= 1000),
+  unique (template_id, position)
+);
+create index if not exists template_exercises_exercise_idx on template_exercises(exercise_id);
+
+create table if not exists training_sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  kind text not null check (kind in ('strength', 'timed')),
+  name text not null check (char_length(name) between 1 and 60),
+  activity text check (char_length(activity) <= 40),
+  template_id uuid references workout_templates(id) on delete set null,
+  started_at timestamptz not null,
+  duration_seconds integer check (duration_seconds between 0 and 86400),
+  notes text check (char_length(notes) <= 1000),
+  -- How it was logged: 'one_tap' (template as-is), 'live' (Start + rest timer), 'manual' (form).
+  source text not null default 'manual' check (source in ('manual', 'one_tap', 'live')),
+  health_workout_id uuid unique references workouts(id) on delete set null,
+  -- Optional id the app generates per logging attempt, so a double tap or a retry after a timeout
+  -- returns the first session instead of saving the workout twice (NULLs never conflict).
+  client_id uuid,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  -- "is not null" spelled out: a CHECK on NULL counts as passed, so `duration_seconds > 0` alone
+  -- would let a timed session without a length through.
+  check (kind = 'strength' or (duration_seconds is not null and duration_seconds > 0)),
+  unique (user_id, client_id)
+);
+create index if not exists training_sessions_user_started_idx on training_sessions(user_id, started_at desc);
+
+create table if not exists session_exercises (
+  id uuid primary key default gen_random_uuid(),
+  session_id uuid not null references training_sessions(id) on delete cascade,
+  exercise_id uuid not null references exercises(id) deferrable initially deferred,
+  position integer not null,
+  notes text check (char_length(notes) <= 500),
+  unique (session_id, position)
+);
+create index if not exists session_exercises_exercise_idx on session_exercises(exercise_id, session_id);
+
+create table if not exists session_sets (
+  id uuid primary key default gen_random_uuid(),
+  session_exercise_id uuid not null references session_exercises(id) on delete cascade,
+  set_number smallint not null check (set_number between 1 and 20),
+  reps smallint not null check (reps between 0 and 1000),
+  weight_kg numeric(6, 2) check (weight_kg >= 0 and weight_kg <= 1000),
+  completed boolean not null default true,
+  unique (session_exercise_id, set_number)
+);
+
+-- PRs entered by hand only. PRs from logged sessions are computed from session_sets, so editing
+-- or deleting a session (e.g. a 1000 kg typo) fixes the PR list automatically.
+create table if not exists personal_records (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  exercise_id uuid not null references exercises(id) deferrable initially deferred,
+  weight_kg numeric(6, 2) not null check (weight_kg > 0 and weight_kg <= 1000),
+  reps smallint not null default 1 check (reps between 1 and 100),
+  achieved_on date not null,
+  notes text check (char_length(notes) <= 500),
+  created_at timestamptz not null default now()
+);
+create index if not exists personal_records_user_exercise_idx on personal_records(user_id, exercise_id);
+
+alter table exercises          enable row level security;
+alter table workout_templates  enable row level security;
+alter table template_exercises enable row level security;
+alter table training_sessions  enable row level security;
+alter table session_exercises  enable row level security;
+alter table session_sets       enable row level security;
+alter table personal_records   enable row level security;
+
+-- Built-in exercise library (from GymTracker). Upserted on the slug, so editing a row here and
+-- re-running the migration updates it in place; ids stay stable.
+insert into exercises (slug, name, category, muscle, equipment, instructions) values
+  ('bench-press', 'Bench Press', 'Chest', 'Chest', 'Barbell', 'Lie on the bench, set your shoulder blades, lower the bar to mid-chest, then press up while keeping your feet planted.'),
+  ('incline-dumbbell-press', 'Incline Dumbbell Press', 'Chest', 'Chest', 'Dumbbell', 'Set the bench to a low incline, lower dumbbells under control, then press upward without flaring elbows too wide.'),
+  ('cable-fly', 'Cable Fly', 'Chest', 'Chest', 'Cable', 'Stand between cables, keep a soft elbow bend, bring hands together in front of chest, and control the stretch.'),
+  ('push-up', 'Push-Up', 'Chest', 'Chest', 'Bodyweight', null),
+  ('deadlift', 'Deadlift', 'Back', 'Posterior Chain', 'Barbell', 'Brace, keep the bar close, push the floor away, and lock out with hips without leaning back.'),
+  ('pull-up', 'Pull-Up', 'Back', 'Back', 'Bodyweight', 'Start from a dead hang, pull chest toward the bar, and lower under control.'),
+  ('barbell-row', 'Barbell Row', 'Back', 'Back', 'Barbell', 'Hinge forward, brace, row the bar toward your lower ribs, and keep the torso steady.'),
+  ('lat-pulldown', 'Lat Pulldown', 'Back', 'Back', 'Cable', null),
+  ('squat', 'Squat', 'Legs', 'Quads', 'Barbell', 'Brace your core, sit between your hips, keep knees tracking over toes, and drive up through mid-foot.'),
+  ('leg-press', 'Leg Press', 'Legs', 'Legs', 'Machine', 'Place feet firmly, lower under control, and press without locking knees aggressively.'),
+  ('romanian-deadlift', 'Romanian Deadlift', 'Legs', 'Hamstrings', 'Barbell', 'Hinge at the hips, keep the bar close, maintain a neutral back, and feel the stretch in your hamstrings.'),
+  ('overhead-press', 'Overhead Press', 'Shoulders', 'Shoulders', 'Barbell', 'Brace hard, press the bar overhead from shoulder height, and keep ribs down.'),
+  ('lateral-raise', 'Lateral Raise', 'Shoulders', 'Shoulders', 'Dumbbell', 'Raise dumbbells out to the side with a slight elbow bend. Stop around shoulder height and avoid swinging.'),
+  ('barbell-curl', 'Barbell Curl', 'Arms', 'Biceps', 'Barbell', 'Keep elbows near your sides, curl without swinging, and lower slowly.'),
+  ('triceps-pushdown', 'Triceps Pushdown', 'Arms', 'Triceps', 'Cable', 'Keep elbows pinned, extend fully, and control the cable back up.'),
+  ('overhead-triceps-extension', 'Overhead Triceps Extension', 'Arms', 'Triceps', 'Dumbbell', null),
+  ('seated-cable-row', 'Seated Cable Row', 'Back', 'Back', 'Cable', null),
+  ('hammer-curl', 'Hammer Curl', 'Arms', 'Biceps', 'Dumbbell', 'Curl with palms facing in, keep shoulders quiet, and control the negative.'),
+  ('shoulder-press', 'Shoulder Press', 'Shoulders', 'Shoulders', 'Dumbbell', 'Brace your core, press overhead in a straight path, and finish with biceps near ears.'),
+  ('rear-delt-fly', 'Rear Delt Fly', 'Shoulders', 'Rear Delts', 'Dumbbell', null),
+  ('leg-curl', 'Leg Curl', 'Legs', 'Hamstrings', 'Machine', null),
+  ('leg-extension', 'Leg Extension', 'Legs', 'Quads', 'Machine', null),
+  ('calf-raise', 'Calf Raise', 'Legs', 'Calves', 'Machine', null),
+  ('plank', 'Plank', 'Core', 'Core', 'Bodyweight', null),
+  ('incline-press', 'Incline Press', 'Chest', 'Chest', 'Machine', null),
+  ('face-pull', 'Face Pull', 'Back', 'Rear Delts', 'Cable', null),
+  ('clean-and-jerk', 'Clean and Jerk', 'Olympic', 'Full Body', 'Barbell', null),
+  ('snatch', 'Snatch', 'Olympic', 'Full Body', 'Barbell', null),
+  ('thruster', 'Thruster', 'MetCon', 'Full Body', 'Barbell', null),
+  ('burpee', 'Burpee', 'MetCon', 'Full Body', 'Bodyweight', null),
+  ('box-jump', 'Box Jump', 'MetCon', 'Legs', 'Box', null),
+  ('kettlebell-swing', 'Kettlebell Swing', 'Conditioning', 'Posterior Chain', 'Kettlebell', null),
+  ('farmer-carry', 'Farmer Carry', 'Strongman', 'Grip', 'Dumbbell', null),
+  ('sled-push', 'Sled Push', 'Conditioning', 'Legs', 'Sled', null)
+on conflict (slug) do update set
+  name = excluded.name,
+  category = excluded.category,
+  muscle = excluded.muscle,
+  equipment = excluded.equipment,
+  instructions = excluded.instructions,
+  updated_at = now();
+
+-- Starter templates. Users can log them directly or copy one into their own list to edit it.
+insert into workout_templates (slug, name, description, position) values
+  ('starter-chest-triceps', 'Chest + Triceps', 'Bench, chest work, triceps', 0),
+  ('starter-back-biceps', 'Back + Biceps', 'Rows, pulldowns, curls', 1),
+  ('starter-shoulders-arms', 'Shoulders + Arms', 'Delts, biceps, triceps', 2),
+  ('starter-legs', 'Legs', 'Quads, hamstrings, calves', 3),
+  ('starter-full-body', 'Full Body', 'Simple full body session', 4),
+  ('starter-push', 'Push', 'Chest, shoulders, triceps', 5),
+  ('starter-pull', 'Pull', 'Back and biceps', 6),
+  ('starter-upper', 'Upper Body', 'Upper strength and pump', 7),
+  ('starter-lower', 'Lower Body', 'Lower body basics', 8)
+on conflict (slug) do update set
+  name = excluded.name,
+  description = excluded.description,
+  position = excluded.position,
+  updated_at = now();
+
+-- Starter template contents: rebuilt on every run (nothing references these rows by id).
+delete from template_exercises te
+  using workout_templates t
+  where te.template_id = t.id and t.user_id is null;
+insert into template_exercises (template_id, exercise_id, position, sets, reps)
+select t.id, e.id, v.position, v.sets, v.reps
+from (values
+  ('starter-chest-triceps', 'bench-press', 0, 3, 8),
+  ('starter-chest-triceps', 'incline-dumbbell-press', 1, 3, 8),
+  ('starter-chest-triceps', 'cable-fly', 2, 3, 8),
+  ('starter-chest-triceps', 'push-up', 3, 3, 8),
+  ('starter-chest-triceps', 'triceps-pushdown', 4, 3, 8),
+  ('starter-chest-triceps', 'overhead-triceps-extension', 5, 3, 8),
+  ('starter-back-biceps', 'lat-pulldown', 0, 3, 8),
+  ('starter-back-biceps', 'barbell-row', 1, 3, 8),
+  ('starter-back-biceps', 'seated-cable-row', 2, 3, 8),
+  ('starter-back-biceps', 'pull-up', 3, 3, 8),
+  ('starter-back-biceps', 'barbell-curl', 4, 3, 8),
+  ('starter-back-biceps', 'hammer-curl', 5, 3, 8),
+  ('starter-shoulders-arms', 'shoulder-press', 0, 3, 8),
+  ('starter-shoulders-arms', 'lateral-raise', 1, 3, 8),
+  ('starter-shoulders-arms', 'rear-delt-fly', 2, 3, 8),
+  ('starter-shoulders-arms', 'barbell-curl', 3, 3, 8),
+  ('starter-shoulders-arms', 'triceps-pushdown', 4, 3, 8),
+  ('starter-shoulders-arms', 'hammer-curl', 5, 3, 8),
+  ('starter-legs', 'squat', 0, 3, 8),
+  ('starter-legs', 'leg-press', 1, 3, 8),
+  ('starter-legs', 'romanian-deadlift', 2, 3, 8),
+  ('starter-legs', 'leg-curl', 3, 3, 8),
+  ('starter-legs', 'leg-extension', 4, 3, 8),
+  ('starter-legs', 'calf-raise', 5, 3, 8),
+  ('starter-full-body', 'squat', 0, 3, 8),
+  ('starter-full-body', 'bench-press', 1, 3, 8),
+  ('starter-full-body', 'barbell-row', 2, 3, 8),
+  ('starter-full-body', 'shoulder-press', 3, 3, 8),
+  ('starter-full-body', 'romanian-deadlift', 4, 3, 8),
+  ('starter-full-body', 'plank', 5, 3, 30),
+  ('starter-push', 'bench-press', 0, 3, 8),
+  ('starter-push', 'incline-press', 1, 3, 8),
+  ('starter-push', 'shoulder-press', 2, 3, 8),
+  ('starter-push', 'lateral-raise', 3, 3, 8),
+  ('starter-push', 'push-up', 4, 3, 8),
+  ('starter-push', 'triceps-pushdown', 5, 3, 8),
+  ('starter-pull', 'deadlift', 0, 3, 8),
+  ('starter-pull', 'pull-up', 1, 3, 8),
+  ('starter-pull', 'lat-pulldown', 2, 3, 8),
+  ('starter-pull', 'barbell-row', 3, 3, 8),
+  ('starter-pull', 'face-pull', 4, 3, 8),
+  ('starter-pull', 'barbell-curl', 5, 3, 8),
+  ('starter-upper', 'bench-press', 0, 3, 8),
+  ('starter-upper', 'barbell-row', 1, 3, 8),
+  ('starter-upper', 'shoulder-press', 2, 3, 8),
+  ('starter-upper', 'lat-pulldown', 3, 3, 8),
+  ('starter-upper', 'lateral-raise', 4, 3, 8),
+  ('starter-upper', 'barbell-curl', 5, 3, 8),
+  ('starter-upper', 'triceps-pushdown', 6, 3, 8),
+  ('starter-lower', 'squat', 0, 3, 8),
+  ('starter-lower', 'leg-press', 1, 3, 8),
+  ('starter-lower', 'romanian-deadlift', 2, 3, 8),
+  ('starter-lower', 'leg-curl', 3, 3, 8),
+  ('starter-lower', 'leg-extension', 4, 3, 8),
+  ('starter-lower', 'calf-raise', 5, 3, 8)
+) as v(template_slug, exercise_slug, position, sets, reps)
+join workout_templates t on t.slug = v.template_slug
+join exercises e on e.slug = v.exercise_slug;

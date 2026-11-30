@@ -45,7 +45,9 @@
     "typescript": "~6.0.3"
   },
   "overrides": {
-    "brace-expansion": ">=5.0.12"
+    "brace-expansion": ">=5.0.12",
+    "node-forge": "^1.4.4",
+    "glob@^13.0.0": "^13.0.7"
   },
   "scripts": {
     "start": "expo start",

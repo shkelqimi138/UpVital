@@ -135,8 +135,9 @@ router.delete("/account", requireAuth, async (req, res) => {
   }
 });
 
-// Wipes the user's health data (samples, workouts, computed metrics, insights) but KEEPS the
-// account, profile/settings, and push registration. All-or-nothing.
+// Wipes the user's data — health data (samples, workouts, computed metrics, insights) and gym data
+// (logged sessions, PRs entered by hand, own templates, custom exercises) — but KEEPS the account,
+// profile/settings, and push registration. All-or-nothing.
 router.post("/account/wipe-data", requireAuth, async (req, res) => {
   const client = await pool.connect();
   try {
@@ -145,6 +146,12 @@ router.post("/account/wipe-data", requireAuth, async (req, res) => {
     await client.query("delete from workouts where user_id = $1", [req.userId]);
     await client.query("delete from daily_metrics where user_id = $1", [req.userId]);
     await client.query("delete from daily_insights where user_id = $1", [req.userId]);
+    // Gym data. Order matters: sessions, PRs and templates reference custom exercises, so they go
+    // first (their exercises/sets rows cascade with them).
+    await client.query("delete from training_sessions where user_id = $1", [req.userId]);
+    await client.query("delete from personal_records where user_id = $1", [req.userId]);
+    await client.query("delete from workout_templates where user_id = $1", [req.userId]);
+    await client.query("delete from exercises where user_id = $1", [req.userId]);
     await client.query("commit");
     res.json({ ok: true });
   } catch (err) {

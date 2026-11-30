@@ -24,11 +24,12 @@ describe("isYmd", () => {
     assert.equal(isYmd("2026-00-01"), false);
   });
 
-  it("does NOT catch a rolled-over day — that's Postgres ::date's job", () => {
-    // Characterization: V8 rolls "2026-02-30" over to Mar 2, so Date.parse succeeds and
-    // isYmd returns true. isYmd only promises shape + parseability (a clean 400 instead of a
-    // 500); the column cast is the semantic backstop. Documented so the behavior is intentional.
-    assert.equal(isYmd("2026-02-30"), true);
+  it("rejects a day that doesn't exist (JS would roll it over)", () => {
+    // V8 parses "2026-02-30" as 2 March, but Postgres' ::date cast rejects it — so letting it
+    // through turned a bad day into a 500. isYmd now round-trips the day to give a clean 400.
+    assert.equal(isYmd("2026-02-30"), false);
+    assert.equal(isYmd("2026-04-31"), false);
+    assert.equal(isYmd("2025-02-29"), false); // not a leap year
   });
 
   it("rejects non-strings", () => {

@@ -11,15 +11,16 @@
 //                             query-string@7.1.3 is CommonJS and `require()`s it.
 //   * uuid                  — the fix needs a v7 -> v11 major that `xcode` can't take.
 // That leaves a permanent wall of known findings, which is exactly how a NEW vulnerability gets
-// missed. This script hides only the four we've actually patched and shouts about anything else.
+// missed. This script hides only the ones we've actually patched and shouts about anything else.
 //
 // SAFETY PROPERTY: an entry is only ignored while its patch file is still present. Delete a patch
 // and its advisory immediately counts as unhandled again — the suppression can never outlive the
 // fix that justifies it.
 //
 // A second, narrower list (ACCEPTED) covers advisories with NO fixed release that the app can't
-// reach. There's no patch to tie those to, so each is honoured only while the installed version,
-// the set of packages that require it, and the review date all still match what was reviewed.
+// reach (or whose fix needs a major version the packages using it can't take). There's no patch
+// to tie those to, so each is honoured only while the installed version(s), the set of packages
+// that require it, and the review date all still match what was reviewed.
 //
 // Usage: npm run audit:check   (exit 0 = nothing new, exit 1 = something needs a look)
 import { execSync } from "node:child_process";
@@ -36,6 +37,12 @@ const HANDLED = [
     package: "decode-uri-component",
     patch: "patches/decode-uri-component+0.2.2.patch",
     note: "Exponential decode replaced with upstream 0.5.0's linear O(n) scan (kept CJS).",
+  },
+  {
+    url: "https://github.com/advisories/GHSA-qr28-fpjm-wq7f",
+    package: "decode-uri-component",
+    patch: "patches/decode-uri-component+0.2.2.patch",
+    note: "Quadratic re-replacement of decoded runs; backported 0.5.1's single-pass, in-place decode.",
   },
   {
     url: "https://github.com/advisories/GHSA-w3rx-r6r6-pgpr",
@@ -59,30 +66,42 @@ const HANDLED = [
 
 // Advisories with no fixed release, reviewed and accepted because the app can't reach the
 // vulnerable code. Honoured only while ALL of these still hold — otherwise it fails as unhandled:
-//   * every installed copy is the reviewed `version` (an upgrade or new copy means re-review);
+//   * every installed copy is a reviewed `version` (one string, or a list when several copies
+//     are installed; an upgrade or a new copy means re-review);
 //   * it is still required only by `onlyRequiredBy` (a new consumer could reach the code);
 //   * today is before `reviewBy` (the acceptance expires and must be looked at again).
 const ACCEPTED = [
   {
-    url: "https://github.com/advisories/GHSA-86w9-cpqp-85rv",
-    package: "node-forge",
-    version: "1.4.0",
-    onlyRequiredBy: ["@expo/cli", "@expo/code-signing-certificates"],
-    reviewBy: "2027-01-01",
+    url: "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5",
+    package: "zod",
+    version: "3.25.76",
+    onlyRequiredBy: ["eslint-plugin-react-hooks", "zod-validation-error", "@expo/cli"],
+    reviewBy: "2027-03-01",
     note:
-      "RSA PKCS#1 v1.5 signature check. Only the Expo CLI uses it (expo-updates code signing, a " +
-      "build-time tool); the app doesn't use expo-updates and never bundles node-forge. No fixed release.",
+      "Memory exhaustion validating oversized constrained collections. Only the ESLint hooks plugin " +
+      "and the Expo CLI use it, on our own config/source — never on user input, and it isn't bundled " +
+      "into the app. The fix is only in zod 4.6.6+, a major these tools don't support.",
   },
   {
-    url: "https://github.com/advisories/GHSA-vfj7-8cjw-p6xm",
-    package: "braces",
-    version: "3.0.3",
-    onlyRequiredBy: ["micromatch"],
-    reviewBy: "2027-01-01",
+    url: "https://github.com/advisories/GHSA-g3hv-75wg-m249",
+    package: "minimatch",
+    version: ["3.1.5", "10.2.6"],
+    onlyRequiredBy: [
+      "@eslint/config-array",
+      "@eslint/eslintrc",
+      "@expo/fingerprint",
+      "@typescript-eslint/typescript-estree",
+      "eslint",
+      "eslint-plugin-import",
+      "eslint-plugin-react",
+      "glob",
+    ],
+    reviewBy: "2027-03-01",
     note:
-      "Stack exhaustion on deeply nested glob patterns. Only reached through micromatch in build " +
-      "tools (Metro's file map, patch-package); patterns come from config, never from users, and " +
-      "none of it is bundled into the app. No fixed release (3.0.3 is latest).",
+      "Glob-pattern DoS (affects 10.2.6; 3.1.5 is outside the range). Only lint and build tools use " +
+      "it (ESLint, typescript-eslint, glob in the Expo CLI/config/Metro config, @expo/fingerprint); " +
+      "patterns come from config files, never from users, and none of it is bundled into the app. " +
+      "The fix is only in 11.x, which glob 13 (^10.2.2) doesn't accept.",
   },
 ];
 
@@ -145,8 +164,9 @@ function requiredBy(name) {
 // Why an ACCEPTED entry no longer holds, or null while it still does.
 function acceptanceProblem(entry) {
   const versions = installedVersions(entry.package);
-  if (versions.some((v) => v !== entry.version)) {
-    return `reviewed version is ${entry.version}, installed: ${versions.join(", ")}`;
+  const reviewed = [].concat(entry.version);
+  if (versions.some((v) => !reviewed.includes(v))) {
+    return `reviewed version is ${reviewed.join(", ")}, installed: ${versions.join(", ")}`;
   }
   const extra = requiredBy(entry.package).filter((d) => !entry.onlyRequiredBy.includes(d));
   if (extra.length > 0) return `now also required by ${extra.join(", ")}`;
@@ -203,9 +223,13 @@ if (suppressed.length > 0) {
 }
 
 if (accepted.length > 0) {
-  console.log(`  Accepted risk (${accepted.length}) — no fixed release; reviewed, not reachable by the app:`);
+  console.log(
+    `  Accepted risk (${accepted.length}) — no usable fixed release; reviewed, not reachable by the app:`,
+  );
   for (const item of accepted) {
-    console.log(`    · ${item.severity.padEnd(8)} ${item.name} ${item.version} — ${item.note}`);
+    console.log(
+      `    · ${item.severity.padEnd(8)} ${item.name} ${[].concat(item.version).join("/")} — ${item.note}`,
+    );
     console.log(`      required only by ${item.onlyRequiredBy.join(", ")} · review by ${item.reviewBy}`);
   }
   console.log("");
