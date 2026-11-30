@@ -11,7 +11,6 @@ import {
   findTemplate,
   lastSetsFor,
   listTemplates,
-  newPrsForSession,
   saveSession,
   sendRequestError,
   updateTemplate,
@@ -126,8 +125,9 @@ router.get("/templates/:id/prefill", requireAuth, async (req, res) => {
 });
 
 // One tap: logs the template as done, now (or at body.startedAt), with your last weights.
-// Body (all optional): { startedAt?: ISO, durationSeconds?: number }. A timed template with no
-// default length needs durationSeconds.
+// Body (all optional): { startedAt?: ISO, durationSeconds?: number, clientId?: UUID }. A timed
+// template with no default length needs durationSeconds. Send a clientId per tap: a repeat (double
+// tap, retry after a timeout) returns the first session (200, duplicate: true) instead of a second.
 router.post("/templates/:id/log", requireAuth, async (req, res) => {
   if (!isUuid(req.params.id)) {
     res.status(404).json(NOT_FOUND);
@@ -148,6 +148,7 @@ router.post("/templates/:id/log", requireAuth, async (req, res) => {
     startedAt: body.startedAt,
     durationSeconds: body.durationSeconds ?? draft.durationSeconds,
     source: "one_tap",
+    clientId: body.clientId,
     exercises: draft.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets })),
   });
   if (!parsed.ok) {
@@ -155,9 +156,8 @@ router.post("/templates/:id/log", requireAuth, async (req, res) => {
     return;
   }
   try {
-    const id = await saveSession(req.userId!, parsed.value, null);
-    const newPrs = await newPrsForSession(req.userId!, id, parsed.value);
-    res.status(201).json({ id, newPrs });
+    const saved = await saveSession(req.userId!, parsed.value, null);
+    res.status(saved.duplicate ? 200 : 201).json(saved);
   } catch (err) {
     if (!sendRequestError(res, err)) throw err;
   }

@@ -6,7 +6,11 @@ const YMD = /^\d{4}-\d{2}-\d{2}$/;
  *  Routes take the day from the client and pass it to Postgres as `$n::date`; validating
  *  the shape here returns a clean 400 instead of letting a malformed value become a 500. */
 export function isYmd(v: unknown): v is string {
-  return typeof v === "string" && YMD.test(v) && !Number.isNaN(Date.parse(v));
+  if (typeof v !== "string" || !YMD.test(v)) return false;
+  const t = Date.parse(v);
+  // Round-trip: JS rolls impossible days over ("2026-02-30" parses as 2 March) but Postgres
+  // rejects them, so only accept a day that comes back unchanged.
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v;
 }
 
 // Mirrors mobile/lib/auth/disposable-emails.ts normalizeEmail — keep the two provider lists in sync.

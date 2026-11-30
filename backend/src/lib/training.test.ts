@@ -219,6 +219,15 @@ describe("parseSessionInput", () => {
     }
     assert.equal(parseSessionInput(null, NOW).ok, false);
   });
+  it("takes an optional clientId (UUID) for duplicate protection", () => {
+    const r = parseSessionInput(strengthBody({ clientId: EX_B.toUpperCase() }), NOW);
+    assert.ok(r.ok);
+    assert.equal(r.value.clientId, EX_B);
+    const none = parseSessionInput(strengthBody(), NOW);
+    assert.ok(none.ok);
+    assert.equal(none.value.clientId, null);
+    assert.equal(parseSessionInput(strengthBody({ clientId: "tap-1" }), NOW).ok, false);
+  });
   it("caps exercises and sets", () => {
     const tooManySets = { exerciseId: EX_A, sets: Array.from({ length: 21 }, () => ({ reps: 1 })) };
     assert.equal(parseSessionInput(strengthBody({ exercises: [tooManySets] }), NOW).ok, false);
@@ -280,6 +289,12 @@ describe("parsePersonalRecordInput", () => {
     const r = parsePersonalRecordInput({ exerciseId: EX_A, weightKg: 100, achievedOn: "2026-11-01" }, NOW);
     assert.ok(r.ok);
     assert.equal(r.value.reps, 1);
+  });
+  it("rejects a day that doesn't exist instead of letting Postgres 500", () => {
+    assert.equal(
+      parsePersonalRecordInput({ exerciseId: EX_A, weightKg: 80, achievedOn: "2026-02-30" }, NOW).ok,
+      false,
+    );
   });
   it("rejects zero weight, a bad date and a future date", () => {
     assert.equal(

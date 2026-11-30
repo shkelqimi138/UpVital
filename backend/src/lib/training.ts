@@ -1,6 +1,6 @@
 // Pure logic for gym tracking: request parsing/validation, estimated 1-rep max, PR detection and the
 // "last weights" prefill used by one-tap logging. No DB, no network — unit-tested in training.test.ts.
-import { isUuid } from "./validate";
+import { isUuid, isYmd } from "./validate";
 
 export type SessionKind = "strength" | "timed";
 export type SessionSource = "manual" | "one_tap" | "live";
@@ -26,6 +26,9 @@ export interface SessionInput {
   durationSeconds: number | null;
   notes: string | null;
   source: SessionSource;
+  /** Optional id the app generates per logging attempt. Saving the same clientId twice returns the
+   *  first session instead of creating a duplicate (double tap, retry after a timeout). */
+  clientId: string | null;
   exercises: SessionExerciseInput[];
 }
 
@@ -160,7 +163,8 @@ function parseSets(v: unknown, where: string): Parsed<SetInput[]> {
   return { ok: true, value: sets };
 }
 
-/** Validates a POST/PUT /training-sessions body. */
+/** Validates a POST/PUT /training-sessions body. (PUT first merges the body over the stored session,
+ *  so on an edit any field left out keeps its current value — see routes/training-sessions.ts.) */
 export function parseSessionInput(body: unknown, now: Date = new Date()): Parsed<SessionInput> {
   if (!isPlainObject(body)) return fail("Expected a JSON object.");
 
@@ -181,6 +185,12 @@ export function parseSessionInput(body: unknown, now: Date = new Date()): Parsed
 
   const startedAt = body.startedAt === undefined ? now.toISOString() : parseTimestamp(body.startedAt, now);
   if (!startedAt) return fail("startedAt must be an ISO date-time, not in the future.");
+
+  let clientId: string | null = null;
+  if (body.clientId !== undefined && body.clientId !== null) {
+    if (!isUuid(body.clientId)) return fail("clientId must be a UUID or null.");
+    clientId = body.clientId.toLowerCase();
+  }
 
   let source: SessionSource = "manual";
   if (body.source !== undefined) {
@@ -207,7 +217,18 @@ export function parseSessionInput(body: unknown, now: Date = new Date()): Parsed
     }
     return {
       ok: true,
-      value: { kind, name, activity, templateId, startedAt, durationSeconds, notes, source, exercises: [] },
+      value: {
+        kind,
+        name,
+        activity,
+        templateId,
+        startedAt,
+        durationSeconds,
+        notes,
+        source,
+        clientId,
+        exercises: [],
+      },
     };
   }
 
@@ -232,7 +253,18 @@ export function parseSessionInput(body: unknown, now: Date = new Date()): Parsed
 
   return {
     ok: true,
-    value: { kind, name, activity, templateId, startedAt, durationSeconds, notes, source, exercises },
+    value: {
+      kind,
+      name,
+      activity,
+      templateId,
+      startedAt,
+      durationSeconds,
+      notes,
+      source,
+      clientId,
+      exercises,
+    },
   };
 }
 
@@ -340,8 +372,6 @@ export function parseExerciseInput(body: unknown, partial = false): Parsed<Parti
   return { ok: true, value: out };
 }
 
-const YMD = /^\d{4}-\d{2}-\d{2}$/;
-
 /** Validates a POST /personal-records body (a PR entered by hand). */
 export function parsePersonalRecordInput(body: unknown, now: Date = new Date()): Parsed<PersonalRecordInput> {
   if (!isPlainObject(body)) return fail("Expected a JSON object.");
@@ -353,9 +383,7 @@ export function parsePersonalRecordInput(body: unknown, now: Date = new Date()):
   const reps = body.reps === undefined ? 1 : body.reps;
   if (!isIntIn(reps, 1, LIMITS.prReps)) return fail(`reps must be a whole number 1–${LIMITS.prReps}.`);
   if (
-    typeof body.achievedOn !== "string" ||
-    !YMD.test(body.achievedOn) ||
-    Number.isNaN(Date.parse(body.achievedOn)) ||
+    !isYmd(body.achievedOn) ||
     Date.parse(body.achievedOn) < EARLIEST ||
     Date.parse(body.achievedOn) > now.getTime() + ONE_DAY_MS
   ) {
@@ -477,9 +505,11 @@ export interface LastSet {
 /**
  * Builds the sets for logging a template "as done", the one-tap flow. Per exercise:
  *  - number of sets and reps come from the template (the plan: "bench 3×12");
- *  - the weight for set N is what you lifted in set N last time you did this exercise (any
- *    session, not just this template), else your last set's weight from then, else the template's
- *    default weight, else none (bodyweight).
+ *  - the weight for set N is what you lifted in completed set N the last time you did this
+ *    exercise (any session, not just this template), else your last completed set's weight from
+ *    then, else the template's default weight, else none (bodyweight). `lastSets` must hold only
+ *    COMPLETED sets (lastSetsFor guarantees it): a failed 105 kg attempt must not be re-logged as
+ *    done — it would also show up as a PR that was never lifted.
  * So once you've logged real weights, one tap repeats them; the template stays the plan.
  */
 export function buildPrefill(

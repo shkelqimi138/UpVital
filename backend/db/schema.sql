@@ -265,9 +265,15 @@ create table if not exists training_sessions (
   -- How it was logged: 'one_tap' (template as-is), 'live' (Start + rest timer), 'manual' (form).
   source text not null default 'manual' check (source in ('manual', 'one_tap', 'live')),
   health_workout_id uuid unique references workouts(id) on delete set null,
+  -- Optional id the app generates per logging attempt, so a double tap or a retry after a timeout
+  -- returns the first session instead of saving the workout twice (NULLs never conflict).
+  client_id uuid,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  check (kind = 'strength' or duration_seconds > 0)
+  -- "is not null" spelled out: a CHECK on NULL counts as passed, so `duration_seconds > 0` alone
+  -- would let a timed session without a length through.
+  check (kind = 'strength' or (duration_seconds is not null and duration_seconds > 0)),
+  unique (user_id, client_id)
 );
 create index if not exists training_sessions_user_started_idx on training_sessions(user_id, started_at desc);
 

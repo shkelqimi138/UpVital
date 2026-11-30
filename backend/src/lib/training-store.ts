@@ -44,21 +44,51 @@ export class RequestError extends Error {
 // Exercises
 // ---------------------------------------------------------------------------------------------
 
-/** id → name for the ids the user may use (built-ins + their own, archived included so old
- *  sessions can still be edited). Ids missing from the map are unknown or someone else's. */
-export async function usableExercises(db: Db, userId: string, ids: string[]): Promise<Map<string, string>> {
-  if (ids.length === 0) return new Map();
-  const r = await db.query(
-    `select id, name from exercises where id = any($1::uuid[]) and (user_id is null or user_id = $2)`,
-    [[...new Set(ids)], userId],
-  );
-  return new Map(r.rows.map((row) => [row.id as string, row.name as string]));
+export interface UsableExercise {
+  name: string;
+  archived: boolean;
 }
 
-async function assertExercisesUsable(db: Db, userId: string, ids: string[]): Promise<Map<string, string>> {
-  const names = await usableExercises(db, userId, ids);
-  if (ids.some((id) => !names.has(id))) throw new RequestError(400, "Unknown exercise.");
-  return names;
+/** id → {name, archived} for the ids the user may use: built-ins + their own, archived ones
+ *  included (reads and edits of old sessions still need them). Ids missing from the map are
+ *  unknown or someone else's. */
+export async function usableExercises(
+  db: Db,
+  userId: string,
+  ids: string[],
+): Promise<Map<string, UsableExercise>> {
+  if (ids.length === 0) return new Map();
+  const r = await db.query(
+    `select id, name, archived from exercises
+     where id = any($1::uuid[]) and (user_id is null or user_id = $2)`,
+    [[...new Set(ids)], userId],
+  );
+  return new Map(r.rows.map((row) => [row.id as string, { name: row.name, archived: row.archived }]));
+}
+
+/**
+ * Checks every id is an exercise the user may put in NEW content. An archived (deleted) custom
+ * exercise is only allowed when it's in `allowArchived` — the exercises already in the session or
+ * template being edited, or in the template a session is logged from — so old content keeps
+ * working but a deleted exercise can't creep back into new templates or sessions.
+ */
+async function assertExercisesUsable(
+  db: Db,
+  userId: string,
+  ids: string[],
+  allowArchived: Set<string> = new Set(),
+): Promise<Map<string, UsableExercise>> {
+  const found = await usableExercises(db, userId, ids);
+  for (const id of ids) {
+    const ex = found.get(id);
+    if (!ex || (ex.archived && !allowArchived.has(id))) throw new RequestError(400, "Unknown exercise.");
+  }
+  return found;
+}
+
+async function exerciseIdsOf(db: Db, sql: string, id: string): Promise<Set<string>> {
+  const r = await db.query(sql, [id]);
+  return new Set(r.rows.map((row) => row.exercise_id as string));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -189,10 +219,16 @@ export async function createTemplate(userId: string, input: TemplateInput): Prom
 /** Replaces one of the user's own templates. Starters can't be edited (copy them first). */
 export async function updateTemplate(userId: string, id: string, input: TemplateInput): Promise<void> {
   await inTransaction(async (client) => {
+    const own = await client.query(
+      `select 1 from workout_templates where id = $1 and user_id = $2 for update`,
+      [id, userId],
+    );
+    if (own.rows.length === 0) throw new RequestError(404, "Template not found.");
     await assertExercisesUsable(
       client,
       userId,
       input.exercises.map((e) => e.exerciseId),
+      await exerciseIdsOf(client, `select exercise_id from template_exercises where template_id = $1`, id),
     );
     const r = await client.query(
       `update workout_templates
@@ -268,8 +304,9 @@ async function createTemplateIn(client: PoolClient, userId: string, input: Templ
 // ---------------------------------------------------------------------------------------------
 
 /**
- * For each exercise, the sets from the most recent session the user did it in (any session, not
- * just one template), in set order. `excludeSessionId` leaves out the session being edited.
+ * For each exercise, the COMPLETED sets from the most recent session the user completed at least one
+ * set of it in (any session, not just one template), in set order. Failed/skipped sets are left out
+ * so one-tap never re-logs a weight that wasn't lifted. `excludeSessionId` leaves out one session.
  */
 export async function lastSetsFor(
   db: Db,
@@ -285,10 +322,11 @@ export async function lastSetsFor(
        from session_exercises se
        join training_sessions s on s.id = se.session_id
        where s.user_id = $1 and se.exercise_id = any($2::uuid[]) and ($3::uuid is null or s.id <> $3)
+         and exists (select 1 from session_sets x where x.session_exercise_id = se.id and x.completed)
        order by se.exercise_id, s.started_at desc, s.created_at desc, se.position desc
      )
      select l.exercise_id, ss.reps, ss.weight_kg::float as weight_kg
-     from latest l join session_sets ss on ss.session_exercise_id = l.id
+     from latest l join session_sets ss on ss.session_exercise_id = l.id and ss.completed
      order by l.exercise_id, ss.set_number`,
     [userId, [...new Set(exerciseIds)], excludeSessionId],
   );
@@ -300,26 +338,58 @@ export async function lastSetsFor(
   return out;
 }
 
-/** Saves a new session (existingId null) or replaces one of the user's sessions, all in one
- *  transaction. Returns the session id. */
+export interface SaveResult {
+  id: string;
+  /** PRs this save set (empty for a duplicate). */
+  newPrs: (NewPr & { exerciseName: string })[];
+  /** True when `clientId` matched a session already saved: nothing was written, `id` is that one. */
+  duplicate: boolean;
+}
+
+/**
+ * Saves a new session (existingId null) or replaces one of the user's sessions, all in one
+ * transaction, and works out the PRs it set inside that same transaction — so a failure anywhere
+ * rolls everything back (the app can safely retry) and a committed save always returns 2xx.
+ *
+ * PRs compare against the user's best BEFORE this save: for an edit that still includes the
+ * session's old sets, so re-saving the session that holds a PR doesn't announce it again.
+ */
 export async function saveSession(
   userId: string,
   input: SessionInput,
   existingId: string | null,
-): Promise<string> {
+): Promise<SaveResult> {
   return inTransaction(async (client) => {
-    await assertExercisesUsable(
-      client,
-      userId,
-      input.exercises.map((e) => e.exerciseId),
-    );
+    // Archived exercises stay usable only where they already were (see assertExercisesUsable).
+    const allowArchived = new Set<string>();
+    if (existingId !== null) {
+      const own = await client.query(
+        `select 1 from training_sessions where id = $1 and user_id = $2 for update`,
+        [existingId, userId],
+      );
+      if (own.rows.length === 0) throw new RequestError(404, "Session not found.");
+      const ids = await exerciseIdsOf(
+        client,
+        `select exercise_id from session_exercises where session_id = $1`,
+        existingId,
+      );
+      ids.forEach((x) => allowArchived.add(x));
+    }
     if (input.templateId) {
       const t = await client.query(
         `select 1 from workout_templates where id = $1 and (user_id is null or user_id = $2)`,
         [input.templateId, userId],
       );
       if (t.rows.length === 0) throw new RequestError(400, "Unknown template.");
+      const ids = await exerciseIdsOf(
+        client,
+        `select exercise_id from template_exercises where template_id = $1`,
+        input.templateId,
+      );
+      ids.forEach((x) => allowArchived.add(x));
     }
+    const exerciseIds = input.exercises.map((e) => e.exerciseId);
+    const names = await assertExercisesUsable(client, userId, exerciseIds, allowArchived);
 
     const values = [
       userId,
@@ -334,26 +404,44 @@ export async function saveSession(
     ];
     let id: string;
     if (existingId === null) {
+      // ON CONFLICT on (user_id, client_id): a repeat of the same clientId (double tap, retry)
+      // inserts nothing; return the session the first attempt saved. A concurrent first attempt
+      // makes this wait for it to commit, so the follow-up select sees it.
       const r = await client.query(
         `insert into training_sessions
-           (user_id, kind, name, activity, template_id, started_at, duration_seconds, notes, source)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+           (user_id, kind, name, activity, template_id, started_at, duration_seconds, notes, source, client_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         on conflict (user_id, client_id) do nothing
          returning id`,
-        values,
+        [...values, input.clientId],
       );
+      if (r.rows.length === 0) {
+        const existing = await client.query(
+          `select id from training_sessions where user_id = $1 and client_id = $2`,
+          [userId, input.clientId],
+        );
+        return { id: existing.rows[0].id, newPrs: [], duplicate: true };
+      }
       id = r.rows[0].id;
     } else {
-      // health_workout_id (the matched Apple Health workout) is deliberately left untouched.
-      const r = await client.query(
+      id = existingId;
+    }
+
+    // The user's best per exercise before this save touches any sets (see the doc comment).
+    const before =
+      exerciseIds.length === 0
+        ? new Map<string, BestRecord>()
+        : await bestByExercise(client, userId, "UTC", exerciseIds, null);
+
+    if (existingId !== null) {
+      // health_workout_id (the matched Apple Health workout) and client_id are left untouched.
+      await client.query(
         `update training_sessions
          set kind = $2, name = $3, activity = $4, template_id = $5, started_at = $6,
              duration_seconds = $7, notes = $8, source = $9, updated_at = now()
-         where id = $10 and user_id = $1
-         returning id`,
+         where id = $10 and user_id = $1`,
         [...values, existingId],
       );
-      if (r.rows.length === 0) throw new RequestError(404, "Session not found.");
-      id = r.rows[0].id;
       await client.query(`delete from session_exercises where session_id = $1`, [id]);
     }
 
@@ -363,12 +451,7 @@ export async function saveSession(
          select $1, x.exercise_id, x.position, x.notes
          from unnest($2::uuid[], $3::int[], $4::text[]) as x(exercise_id, position, notes)
          returning id, position`,
-        [
-          id,
-          input.exercises.map((e) => e.exerciseId),
-          input.exercises.map((_, i) => i),
-          input.exercises.map((e) => e.notes),
-        ],
+        [id, exerciseIds, input.exercises.map((_, i) => i), input.exercises.map((e) => e.notes)],
       );
       const idByPosition = new Map<number, string>(ex.rows.map((r) => [r.position, r.id]));
       const seIds: string[] = [];
@@ -377,12 +460,12 @@ export async function saveSession(
       const weights: (number | null)[] = [];
       const completed: boolean[] = [];
       input.exercises.forEach((e, i) => {
-        e.sets.forEach((s, j) => {
+        e.sets.forEach((st, j) => {
           seIds.push(idByPosition.get(i)!);
           setNumbers.push(j + 1);
-          reps.push(s.reps);
-          weights.push(s.weightKg);
-          completed.push(s.completed);
+          reps.push(st.reps);
+          weights.push(st.weightKg);
+          completed.push(st.completed);
         });
       });
       await client.query(
@@ -391,28 +474,14 @@ export async function saveSession(
         [seIds, setNumbers, reps, weights, completed],
       );
     }
-    return id;
-  });
-}
 
-/** The PRs a just-saved session set, compared with everything else the user has logged. */
-export async function newPrsForSession(
-  userId: string,
-  sessionId: string,
-  input: SessionInput,
-): Promise<(NewPr & { exerciseName: string })[]> {
-  const ids = input.exercises.map((e) => e.exerciseId);
-  if (ids.length === 0) return [];
-  const best = await bestByExercise(pool, userId, "UTC", ids, sessionId);
-  const prev = new Map([...best].map(([id, b]) => [id, b.estimatedOneRepMax]));
-  const prs = detectNewPrs(input.exercises, prev);
-  if (prs.length === 0) return [];
-  const names = await usableExercises(
-    pool,
-    userId,
-    prs.map((p) => p.exerciseId),
-  );
-  return prs.map((p) => ({ ...p, exerciseName: names.get(p.exerciseId) ?? "" }));
+    const prev = new Map([...before].map(([exId, b]) => [exId, b.estimatedOneRepMax]));
+    const newPrs = detectNewPrs(input.exercises, prev).map((p) => ({
+      ...p,
+      exerciseName: names.get(p.exerciseId)?.name ?? "",
+    }));
+    return { id, newPrs, duplicate: false };
+  });
 }
 
 export async function deleteSession(userId: string, id: string): Promise<boolean> {
@@ -460,19 +529,26 @@ function toSummary(r: Record<string, unknown>): SessionSummary {
   };
 }
 
-/** History, newest first. `before` (ISO) pages back: pass the last item's startedAt. */
+/** A history page cursor: the last item you have (its startedAt AND id — sessions can share a
+ *  startedAt, so the id breaks the tie exactly like the sort order does). */
+export interface SessionCursor {
+  startedAt: string;
+  id: string;
+}
+
+/** History, newest first. Pass `before` (the oldest item you have) to get the next page. */
 export async function listSessions(
   userId: string,
-  before: string | null,
+  before: SessionCursor | null,
   limit: number,
 ): Promise<SessionSummary[]> {
   const r = await pool.query(
     `${SUMMARY_SQL}
-     where s.user_id = $1 and ($2::timestamptz is null or s.started_at < $2)
+     where s.user_id = $1 and ($2::timestamptz is null or (s.started_at, s.id) < ($2::timestamptz, $3::uuid))
      group by s.id
      order by s.started_at desc, s.id desc
-     limit $3`,
-    [userId, before, limit],
+     limit $4`,
+    [userId, before?.startedAt ?? null, before?.id ?? null, limit],
   );
   return r.rows.map(toSummary);
 }
@@ -603,7 +679,7 @@ export async function bestByExercise(
 }
 
 /** Chart points for one exercise, oldest first: per session, its best estimated 1RM and top
- *  weight; plus each PR entered by hand. */
+ *  weight; plus each PR entered by hand. Capped at the NEWEST 1000 points. */
 export async function prHistory(userId: string, tz: string, exerciseId: string) {
   const r = await pool.query(
     `select * from (
@@ -622,11 +698,12 @@ export async function prHistory(userId: string, tz: string, exerciseId: string) 
        from personal_records pr
        where pr.user_id = $1 and pr.exercise_id = $2
      ) h
-     order by h.date, h.sort_at
+     order by h.date desc, h.sort_at desc
      limit 1000`,
     [userId, exerciseId, tz],
   );
-  return r.rows.map((row) => ({
+  // Picked newest-first so the cap drops the oldest points; returned oldest-first for the chart.
+  return r.rows.reverse().map((row) => ({
     date: row.date as string,
     estimatedOneRepMax: row.e1rm as number,
     topWeightKg: row.top_weight_kg as number,

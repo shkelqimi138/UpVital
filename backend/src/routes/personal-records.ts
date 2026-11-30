@@ -18,17 +18,19 @@ router.get("/personal-records", requireAuth, async (req, res) => {
   res.json({ records });
 });
 
-// Chart data for one exercise, oldest first.
+// Chart data for one exercise, oldest first (archived exercises too — it's their history).
 router.get("/personal-records/:exerciseId/history", requireAuth, async (req, res) => {
-  const { exerciseId } = req.params;
-  const names = isUuid(exerciseId) ? await usableExercises(pool, req.userId!, [exerciseId]) : new Map();
-  if (!names.has(exerciseId)) {
+  // Postgres returns ids lowercase; normalize so an uppercase UUID in the URL still matches.
+  const exerciseId = req.params.exerciseId.toLowerCase();
+  const found = isUuid(exerciseId) ? await usableExercises(pool, req.userId!, [exerciseId]) : null;
+  const exercise = found?.get(exerciseId);
+  if (!exercise) {
     res.status(404).json({ error: "Exercise not found." });
     return;
   }
   const tz = await getUserTimezone(req.userId!);
   res.json({
-    exercise: { id: exerciseId, name: names.get(exerciseId) },
+    exercise: { id: exerciseId, name: exercise.name },
     points: await prHistory(req.userId!, tz, exerciseId),
   });
 });
@@ -41,8 +43,9 @@ router.post("/personal-records", requireAuth, async (req, res) => {
     return;
   }
   const v = parsed.value;
-  const names = await usableExercises(pool, req.userId!, [v.exerciseId]);
-  if (!names.has(v.exerciseId)) {
+  // New content: a deleted (archived) custom exercise doesn't take new PRs.
+  const exercise = (await usableExercises(pool, req.userId!, [v.exerciseId])).get(v.exerciseId);
+  if (!exercise || exercise.archived) {
     res.status(400).json({ error: "Unknown exercise." });
     return;
   }

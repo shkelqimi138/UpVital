@@ -29,7 +29,7 @@ router.get("/today", requireAuth, async (req, res) => {
       [userId, weekday],
     ),
     pool.query(
-      `select id, name, kind, activity, started_at, duration_seconds
+      `select id, name, kind, activity, template_id, started_at, duration_seconds
        from training_sessions
        where user_id = $1 and (started_at at time zone $2)::date = $3::date
        order by started_at`,
@@ -58,6 +58,8 @@ router.get("/today", requireAuth, async (req, res) => {
       name: r.name,
       kind: r.kind,
       activity: r.activity,
+      // Lets the app tick off a suggested template even after it's been renamed.
+      templateId: r.template_id,
       startedAt: (r.started_at as Date).toISOString(),
       durationSeconds: r.duration_seconds,
     })),
