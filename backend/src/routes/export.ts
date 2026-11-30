@@ -7,7 +7,17 @@ const router = Router();
 
 router.get("/export", requireAuth, async (req, res) => {
   const userId = req.userId;
-  const [profile, dailyMetrics, rawSamples, workouts, insights] = await Promise.all([
+  const [
+    profile,
+    dailyMetrics,
+    rawSamples,
+    workouts,
+    insights,
+    trainingSessions,
+    personalRecords,
+    templates,
+    customExercises,
+  ] = await Promise.all([
     // Every profile field, so "Export my data" really is all of it (GDPR access / portability).
     pool.query(
       `select display_name, birthdate, timezone, height_cm, weight_goal_kg::float, weight_goal_target_date,
@@ -33,6 +43,44 @@ router.get("/export", requireAuth, async (req, res) => {
       [userId],
     ),
     pool.query(`select date, content from daily_insights where user_id = $1 order by date`, [userId]),
+    // Gym tracking: each logged session with its exercises and sets.
+    pool.query(
+      `select s.kind, s.name, s.activity, s.started_at, s.duration_seconds, s.notes, s.source,
+              coalesce((
+                select json_agg(json_build_object(
+                         'exercise', e.name, 'notes', se.notes,
+                         'sets', (select coalesce(json_agg(json_build_object(
+                                    'reps', ss.reps, 'weightKg', ss.weight_kg, 'completed', ss.completed)
+                                    order by ss.set_number), '[]'::json)
+                                  from session_sets ss where ss.session_exercise_id = se.id))
+                       order by se.position)
+                from session_exercises se join exercises e on e.id = se.exercise_id
+                where se.session_id = s.id), '[]'::json) as exercises
+       from training_sessions s where s.user_id = $1 order by s.started_at`,
+      [userId],
+    ),
+    pool.query(
+      `select e.name as exercise, pr.weight_kg::float, pr.reps, pr.achieved_on, pr.notes
+       from personal_records pr join exercises e on e.id = pr.exercise_id
+       where pr.user_id = $1 order by pr.achieved_on`,
+      [userId],
+    ),
+    pool.query(
+      `select t.name, t.kind, t.activity, t.description, t.default_duration_minutes, t.weekdays,
+              coalesce((
+                select json_agg(json_build_object(
+                         'exercise', e.name, 'sets', te.sets, 'reps', te.reps, 'weightKg', te.weight_kg)
+                       order by te.position)
+                from template_exercises te join exercises e on e.id = te.exercise_id
+                where te.template_id = t.id), '[]'::json) as exercises
+       from workout_templates t where t.user_id = $1 order by t.position`,
+      [userId],
+    ),
+    pool.query(
+      `select name, category, muscle, equipment, instructions, archived, created_at
+       from exercises where user_id = $1 order by name`,
+      [userId],
+    ),
   ]);
 
   res.setHeader("Content-Disposition", 'attachment; filename="upvital-export.json"');
@@ -43,6 +91,10 @@ router.get("/export", requireAuth, async (req, res) => {
     rawHealthSamples: rawSamples.rows,
     workouts: workouts.rows,
     dailyInsights: insights.rows,
+    trainingSessions: trainingSessions.rows,
+    personalRecords: personalRecords.rows,
+    workoutTemplates: templates.rows,
+    customExercises: customExercises.rows,
   });
 });
 
