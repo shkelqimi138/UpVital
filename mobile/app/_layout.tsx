@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { WelcomeScreen } from "../components/auth/WelcomeScreen";
 import { AuthProvider, useAuth } from "../lib/auth/auth-context";
 import { loadPreferences } from "../lib/preferences";
+import { useWorkoutOutboxSync } from "../lib/train/workout-sync";
 
 // victory-native@41 still builds its chart line with the deprecated mutable
 // Skia `SkPath.addPath()` (in useLinePath) — a dev-only LogBox warning we can't
@@ -34,6 +35,7 @@ function RootLayoutNav() {
   // Units are kept per account on this device: load the signed-in user's (defaults when signed
   // out) whenever the session changes. The welcome screen covers the first load.
   const userId = signedIn ? (session?.user.id ?? null) : null;
+  useWorkoutOutboxSync(userId, session?.access_token);
   useEffect(() => {
     if (!loading) void loadPreferences(userId);
   }, [loading, userId]);

@@ -1,11 +1,12 @@
 // Train tab (the gym tracker): your workout templates — log one with a tap or Start it live — your
 // history, and the exercise library.
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useIsFocused, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PrimaryButton, TextButton } from "../../components/profile/form";
 import { NewPrSheet } from "../../components/train/NewPrSheet";
+import { LoggedNotice, WorkoutSyncNotice } from "../../components/train/WorkoutNotices";
 import { Chip, ChipRow, PillButton, PressableCard, SearchField } from "../../components/train/ui";
 import { Card } from "../../components/ui/Card";
 import { Icon } from "../../components/ui/Icon";
@@ -16,31 +17,24 @@ import { SettingsGroup, SettingsRow } from "../../components/ui/SettingsGroup";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { friendlyMessage } from "../../lib/api/client";
 import { getExercises, type Exercise } from "../../lib/api/exercises";
-import { getTemplates, mayHaveSaved, type Template } from "../../lib/api/templates";
-import {
-  deleteSession,
-  getSessions,
-  getTemplatePrefill,
-  logTemplate,
-  type NewPr,
-  type SessionSummary,
-} from "../../lib/api/training-sessions";
-import { useAuth } from "../../lib/auth/auth-context";
+import { getTemplates, type Template } from "../../lib/api/templates";
+import { getSessions, type SessionSummary } from "../../lib/api/training-sessions";
 import { usePreferences } from "../../lib/preferences";
 import { brand, layout, spacing, typography, useTheme } from "../../lib/theme";
 import { filterExercises, groupByCategory, sortCategories } from "../../lib/train/exercise-search";
-import { elapsedSeconds, newClientId, type LiveDraft } from "../../lib/train/live-draft";
-import { loadLiveDraft } from "../../lib/train/live-storage";
-import { formFromDraft } from "../../lib/train/session-form";
+import { elapsedSeconds, type LiveDraft } from "../../lib/train/live-draft";
+import { loadLiveDraft, subscribeLiveDraft } from "../../lib/train/live-storage";
 import {
   formatDuration,
   formatSessionDay,
   formatTimeOfDay,
+  localSessionDate,
   sessionSummaryLine,
 } from "../../lib/train/session-format";
 import { templateSummary } from "../../lib/train/template-form";
-import { useStartLive } from "../../lib/train/use-start-live";
+import { useTemplateWorkoutActions } from "../../lib/train/use-template-workout-actions";
 import { formatWeekdays } from "../../lib/train/weekdays";
+import { useWorkoutOutbox } from "../../lib/train/workout-sync";
 import type { WeightUnit } from "../../lib/units";
 
 type Section = "templates" | "history" | "exercises";
@@ -52,15 +46,12 @@ const SECTIONS: { value: Section; label: string }[] = [
 ];
 
 const PAGE = 30;
-/** How long "Logged · Undo · Edit" stays up. */
-const LOGGED_NOTICE_MS = 10_000;
 
 export default function TrainScreen() {
-  const router = useRouter();
+  const isFocused = useIsFocused();
   const { colors, textColor } = useTheme();
   const insets = useSafeAreaInsets();
-  const { session } = useAuth();
-  const userId = session?.user.id ?? null;
+  const { userId, snapshot, outbox } = useWorkoutOutbox();
   const { weight: unit } = usePreferences();
   const [section, setSection] = useState<Section>("templates");
   const [templates, setTemplates] = useState<Template[] | null>(null);
@@ -72,25 +63,16 @@ export default function TrainScreen() {
   // How many workouts History has loaded. A reload (back on this tab, pull to refresh, a log)
   // fetches that many again, so older pages you opened don't vanish when you come back.
   const shownRef = useRef(PAGE);
+  const historyRequest = useRef(0);
   // Each list loads on its own, so one failing request doesn't hide the other sections.
   const [templatesError, setTemplatesError] = useState<string | null>(null);
   const [exercisesError, setExercisesError] = useState<string | null>(null);
   const [sessionsError, setSessionsError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [live, setLive] = useState<LiveDraft | null>(null);
-  // One-tap logging: which template is saving, the result notice, its PRs and any error.
-  const [logging, setLogging] = useState<string | null>(null);
-  const [logged, setLogged] = useState<{ id: string; name: string } | null>(null);
-  const [undoing, setUndoing] = useState(false);
-  const [prs, setPrs] = useState<NewPr[]>([]);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const loggingRef = useRef(false);
-  // A log whose outcome is unknown (timeout, dropped connection) keeps its clientId per template,
-  // so tapping Log again returns that workout instead of saving a second one.
-  const pendingLogIds = useRef(new Map<string, string>());
-  const { start, starting, openLive } = useStartLive();
 
   const loadSessions = useCallback(async () => {
+    const request = ++historyRequest.current;
     try {
       const all: SessionSummary[] = [];
       let more = true;
@@ -100,17 +82,34 @@ export default function TrainScreen() {
         all.push(...page);
         more = page.length === PAGE;
       }
+      if (request !== historyRequest.current) return;
       setSessions(all);
       setHasMore(more);
       setSessionsError(null);
       setMoreError(null);
     } catch (err) {
-      setSessionsError(friendlyMessage(err));
+      if (request === historyRequest.current) setSessionsError(friendlyMessage(err));
     }
   }, []);
 
-  const load = useCallback(async () => {
-    const [t, e] = await Promise.allSettled([getTemplates(), getExercises(), loadSessions()]);
+  const actions = useTemplateWorkoutActions(load);
+  const visiblePrs = isFocused ? actions.prs : [];
+  const day = localSessionDate(new Date());
+  const pendingTemplateIds = new Set(
+    snapshot.entries
+      .filter(
+        ({ save, error }) =>
+          !error &&
+          save.kind === "session" &&
+          save.input.source === "one_tap" &&
+          localSessionDate(new Date(save.startedAt)) === day,
+      )
+      .map(({ save }) => save.templateId),
+  );
+  const showLive = live && !outbox?.canReplaceDraft(live.clientId);
+
+  const loadLibrary = useCallback(async () => {
+    const [t, e] = await Promise.allSettled([getTemplates(), getExercises()]);
     if (t.status === "fulfilled") {
       setTemplates(t.value.mine);
       setTemplatesError(null);
@@ -123,24 +122,37 @@ export default function TrainScreen() {
     } else {
       setExercisesError(friendlyMessage(e.reason));
     }
-  }, [loadSessions]);
+  }, []);
 
-  // Reload whenever the tab comes back into view: a template saved in the editor, a workout just
-  // finished or edited, a workout still in progress.
+  // Reload when returning from an editor and when a workout reaches the server while we're here.
+  useEffect(() => {
+    if (isFocused) {
+      void loadLibrary();
+      void loadSessions();
+    }
+  }, [isFocused, loadLibrary, loadSessions, snapshot.revision]);
   useFocusEffect(
     useCallback(() => {
-      void load();
-      if (userId) void loadLiveDraft(userId).then(setLive);
-    }, [load, userId]),
+      if (!userId) return;
+      let readCurrent = true;
+      const unsubscribe = subscribeLiveDraft((owner, draft) => {
+        if (owner !== userId) return;
+        readCurrent = false;
+        setLive(draft);
+      });
+      void loadLiveDraft(userId).then((draft) => {
+        if (readCurrent) setLive(draft);
+      });
+      return () => {
+        readCurrent = false;
+        unsubscribe();
+      };
+    }, [userId]),
   );
 
-  // The "Logged" notice goes away by itself — counting from when it's visible, not while the
-  // "New PR!" sheet covers it, so Undo is still there after the sheet is closed.
-  useEffect(() => {
-    if (!logged || prs.length > 0) return;
-    const timer = setTimeout(() => setLogged(null), LOGGED_NOTICE_MS);
-    return () => clearTimeout(timer);
-  }, [logged, prs.length]);
+  async function load() {
+    await Promise.all([loadLibrary(), loadSessions()]);
+  }
 
   async function handleRefresh() {
     setRefreshing(true);
@@ -151,68 +163,21 @@ export default function TrainScreen() {
   async function loadMore() {
     const last = sessions?.[sessions.length - 1];
     if (!last || loadingMore) return;
+    const request = historyRequest.current;
     setLoadingMore(true);
     setMoreError(null);
     try {
       const page = await getSessions({ startedAt: last.startedAt, id: last.id }, PAGE);
+      if (request !== historyRequest.current) return;
       setSessions((s) => [...(s ?? []), ...page.filter((p) => !s?.some((x) => x.id === p.id))]);
       setHasMore(page.length === PAGE);
       shownRef.current = Math.max(shownRef.current, (sessions?.length ?? 0) + page.length);
     } catch (err) {
       // Shown by the button, where they're looking — not at the top of a long list.
-      setMoreError(friendlyMessage(err));
+      if (request === historyRequest.current) setMoreError(friendlyMessage(err));
     } finally {
       setLoadingMore(false);
     }
-  }
-
-  async function logNow(t: Template) {
-    // A timed template with no usual length: ask how long it was.
-    if (t.kind === "timed" && !t.defaultDurationMinutes) {
-      router.push({ pathname: "/train/session/[id]", params: { id: "new", templateId: t.id } });
-      return;
-    }
-    if (loggingRef.current) return;
-    loggingRef.current = true;
-    setLogging(t.id);
-    setActionError(null);
-    setLogged(null);
-    const clientId = pendingLogIds.current.get(t.id) ?? newClientId();
-    pendingLogIds.current.set(t.id, clientId);
-    try {
-      const saved = await logTemplate(t.id, { clientId });
-      pendingLogIds.current.delete(t.id);
-      setLogged({ id: saved.id, name: t.name });
-      setPrs(saved.newPrs);
-      void loadSessions();
-    } catch (err) {
-      if (!mayHaveSaved(err)) pendingLogIds.current.delete(t.id);
-      setActionError(friendlyMessage(err));
-    } finally {
-      loggingRef.current = false;
-      setLogging(null);
-    }
-  }
-
-  async function undoLog() {
-    if (!logged || undoing) return;
-    setUndoing(true);
-    setActionError(null);
-    try {
-      await deleteSession(logged.id);
-      setLogged(null);
-      void loadSessions();
-    } catch (err) {
-      setActionError(friendlyMessage(err));
-    } finally {
-      setUndoing(false);
-    }
-  }
-
-  async function startTemplate(t: Template) {
-    setActionError(null);
-    const message = await start(t.id, async (u) => formFromDraft(await getTemplatePrefill(t.id), u, false));
-    if (message) setActionError(message);
   }
 
   const data = section === "templates" ? templates : section === "history" ? sessions : exercises;
@@ -229,24 +194,22 @@ export default function TrainScreen() {
         keyboardDismissMode="on-drag"
       >
         <Text style={[typography.screenTitle, { color: textColor }]}>Train</Text>
-        {live && <LiveBanner draft={live} onResume={openLive} />}
+        {showLive && <LiveBanner draft={live} onResume={actions.openLive} />}
         <SegmentedControl options={SECTIONS} value={section} onChange={setSection} />
         <OfflineBanner />
+        <WorkoutSyncNotice showPrs={visiblePrs.length === 0} />
 
-        {logged && (
+        {actions.logged && (
           <LoggedNotice
-            name={logged.name}
-            undoing={undoing}
-            onUndo={() => void undoLog()}
-            onEdit={() => {
-              setLogged(null);
-              router.push({ pathname: "/train/session/[id]", params: { id: logged.id } });
-            }}
+            name={actions.logged.name}
+            undoing={actions.undoing}
+            onUndo={() => void actions.undoLog()}
+            onEdit={actions.editLog}
           />
         )}
-        {actionError && (
+        {actions.actionError && (
           <Text style={[typography.body, { color: colors.status.error }]} accessibilityLiveRegion="polite">
-            {actionError}
+            {actions.actionError}
           </Text>
         )}
 
@@ -275,10 +238,11 @@ export default function TrainScreen() {
         ) : section === "templates" ? (
           <TemplatesSection
             templates={templates!}
-            logging={logging}
-            starting={starting}
-            onLog={(t) => void logNow(t)}
-            onStart={(t) => void startTemplate(t)}
+            logging={actions.logging}
+            starting={actions.starting}
+            pendingTemplateIds={pendingTemplateIds}
+            onLog={(t) => void actions.logNow(t)}
+            onStart={(t) => void actions.startTemplate(t)}
           />
         ) : section === "history" ? (
           <HistorySection
@@ -293,7 +257,7 @@ export default function TrainScreen() {
           <ExercisesSection exercises={exercises!} />
         )}
       </ScrollView>
-      <NewPrSheet prs={prs} unit={unit} onClose={() => setPrs([])} />
+      <NewPrSheet prs={visiblePrs} unit={unit} onClose={actions.closePrs} />
     </>
   );
 }
@@ -328,52 +292,18 @@ function LiveBanner({ draft, onResume }: { draft: LiveDraft; onResume: () => voi
   );
 }
 
-function LoggedNotice({
-  name,
-  undoing,
-  onUndo,
-  onEdit,
-}: {
-  name: string;
-  undoing: boolean;
-  onUndo: () => void;
-  onEdit: () => void;
-}) {
-  const { textColor } = useTheme();
-  return (
-    <Card style={styles.banner} accessibilityLiveRegion="polite">
-      <Icon name="checkmark" size={20} color={brand.green} />
-      <Text style={[typography.body, styles.bold, { flex: 1, color: textColor }]} accessibilityRole="text">
-        Logged {name}
-      </Text>
-      <PillButton
-        label="Undo"
-        compact
-        accessibilityLabel={`Undo logging ${name}`}
-        onPress={onUndo}
-        busy={undoing}
-      />
-      <PillButton
-        label="Edit"
-        compact
-        accessibilityLabel={`Edit the ${name} workout`}
-        onPress={onEdit}
-        disabled={undoing}
-      />
-    </Card>
-  );
-}
-
 function TemplatesSection({
   templates,
   logging,
   starting,
+  pendingTemplateIds,
   onLog,
   onStart,
 }: {
   templates: Template[];
   logging: string | null;
   starting: string | null;
+  pendingTemplateIds: ReadonlySet<string | null>;
   onLog: (t: Template) => void;
   onStart: (t: Template) => void;
 }) {
@@ -422,12 +352,12 @@ function TemplatesSection({
             </Pressable>
             <View style={styles.actions}>
               <PillButton
-                label="Log"
+                label={pendingTemplateIds.has(t.id) && logging !== t.id ? "Waiting to sync" : "Log"}
                 filled
                 accessibilityLabel={`Log ${t.name} as done now`}
                 onPress={() => onLog(t)}
                 busy={logging === t.id}
-                disabled={busy && logging !== t.id}
+                disabled={pendingTemplateIds.has(t.id) || (busy && logging !== t.id)}
               />
               <PillButton
                 label="Start"

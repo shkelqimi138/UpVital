@@ -1,6 +1,7 @@
 // API routes for logged training sessions (strength or timed): history, one session, save, edit,
 // delete. Saving returns any new PRs so the app can celebrate them.
 import { Router } from "express";
+import { pool } from "../db";
 import { requireAuth } from "../middleware/auth";
 import { isUuid } from "../lib/validate";
 import { parseSessionInput, parseTimestamp } from "../lib/training";
@@ -10,6 +11,7 @@ import {
   loadSession,
   saveSession,
   sendRequestError,
+  workoutWriteVersion,
   type SessionCursor,
 } from "../lib/training-store";
 
@@ -42,6 +44,10 @@ router.get("/training-sessions", requireAuth, async (req, res) => {
   res.json({ sessions: await listSessions(req.userId!, cursor, n) });
 });
 
+router.get("/training-sessions/write-version", requireAuth, async (req, res) => {
+  res.json({ version: await workoutWriteVersion(pool, req.userId!) });
+});
+
 router.get("/training-sessions/:id", requireAuth, async (req, res) => {
   if (!isUuid(req.params.id)) {
     res.status(404).json(NOT_FOUND);
@@ -63,8 +69,16 @@ router.post("/training-sessions", requireAuth, async (req, res) => {
     res.status(400).json({ error: parsed.error });
     return;
   }
+  const version: unknown = req.body.writeVersion;
+  if (
+    version !== undefined &&
+    (typeof version !== "number" || !Number.isSafeInteger(version) || version < 0)
+  ) {
+    res.status(400).json({ error: "Invalid workout write version." });
+    return;
+  }
   try {
-    const saved = await saveSession(req.userId!, parsed.value, null);
+    const saved = await saveSession(req.userId!, parsed.value, null, version);
     res.status(saved.duplicate ? 200 : 201).json(saved);
   } catch (err) {
     if (!sendRequestError(res, err)) throw err;

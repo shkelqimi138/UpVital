@@ -55,6 +55,13 @@ export function sessionSummaryLine(s: SessionSummary, unit: WeightUnit): string 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+/** A YYYY-MM-DD date in the phone's time zone, for comparing pending saves with Today. */
+export function localSessionDate(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
 /** The day a workout was, in the phone's time zone: "Today", "Yesterday", "Tue 2 Dec", or with
  *  the year when it isn't this year: "2 Dec 2025". */
 export function formatSessionDay(iso: string, now: Date = new Date()): string {

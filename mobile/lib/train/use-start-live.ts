@@ -12,6 +12,7 @@ import { newLiveDraft, type LiveDraft } from "./live-draft";
 import { loadLiveDraft, saveLiveDraft } from "./live-storage";
 import { cancelRestAlert } from "./rest-timer";
 import type { SessionForm } from "./session-form";
+import { getWorkoutOutbox } from "./workout-sync";
 
 type Choice = "resume" | "replace" | "cancel";
 
@@ -49,7 +50,10 @@ export function useStartLive() {
       busyRef.current = true;
       setStarting(key);
       try {
-        const current = await loadLiveDraft(userId);
+        const outbox = getWorkoutOutbox(userId);
+        const [draft] = await Promise.all([loadLiveDraft(userId), outbox.load().catch(() => {})]);
+        const finishing = draft && outbox.canReplaceDraft(draft.clientId);
+        const current = finishing ? null : draft;
         if (current) {
           const choice = await askAboutCurrent(current);
           if (choice === "cancel") return null;
@@ -61,7 +65,7 @@ export function useStartLive() {
         // Built before the old workout is touched: if this fails (offline), the old one is still
         // there to resume.
         const form = await build(unit);
-        if (current) await cancelRestAlert(current.restNotificationId);
+        if (draft) await cancelRestAlert(draft.restNotificationId);
         // Replaces the old workout (one per account, same key).
         await saveLiveDraft(userId, newLiveDraft(form, unit));
         openLive();

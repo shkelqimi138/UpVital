@@ -50,7 +50,7 @@ export default function TabsLayout() {
     };
   }, []);
 
-  // Five tabs: Home / Train / Health / Coach / Profile. Train (the gym tracker) took Activity's
+  // Five tabs: Today / Train / Health / Coach / Profile. Train (the gym tracker) took Activity's
   // slot; Activity's content now lives in the Health tab behind its Metrics / Activity switcher.
   return (
     <Tabs
@@ -72,7 +72,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: "Home",
+          title: "Today",
           tabBarIcon: ({ color }) => <Icon name="home" size={tabBar.iconSize} color={color} />,
         }}
       />

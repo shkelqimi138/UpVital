@@ -5,6 +5,7 @@ import type { PoolClient } from "pg";
 import { pool } from "../db";
 import {
   E1RM_SQL,
+  buildPrefill,
   detectNewPrs,
   type LastSet,
   type NewPr,
@@ -14,6 +15,16 @@ import {
 } from "./training";
 
 type Db = Pick<PoolClient, "query">;
+
+/** Serialize gym writes with data deletion, even for accounts without a profile row yet. */
+export async function lockWorkoutWrites(client: PoolClient, userId: string): Promise<void> {
+  await client.query(`select pg_advisory_xact_lock(hashtextextended('workout:' || $1::text, 0))`, [userId]);
+}
+
+export async function workoutWriteVersion(db: Db, userId: string): Promise<number> {
+  const result = await db.query(`select workout_write_version from profiles where id = $1`, [userId]);
+  return result.rows[0]?.workout_write_version ?? 0;
+}
 
 /** Runs `fn` in a transaction on its own connection; rolls back on any error. */
 export async function inTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
@@ -171,6 +182,17 @@ export async function listTemplates(
   );
   const all = await attachTemplateExercises(pool, r.rows);
   return { mine: all.filter((t) => !t.starter), starters: all.filter((t) => t.starter) };
+}
+
+/** The user's templates scheduled for a weekday, in the same order as the Train library. */
+export async function listScheduledTemplates(userId: string, weekday: number): Promise<TemplateOut[]> {
+  const result = await pool.query(
+    `select ${TEMPLATE_COLUMNS} from workout_templates t
+     where t.user_id = $1 and $2::smallint = any(t.weekdays)
+     order by t.position, t.created_at`,
+    [userId, weekday],
+  );
+  return attachTemplateExercises(pool, result.rows);
 }
 
 /** One template the user may read (own or starter), or null. */
@@ -339,6 +361,27 @@ export async function lastSetsFor(
   return out;
 }
 
+/** Resolve a batch of templates with a single last-weights lookup for the visible plan. */
+export async function templateDrafts(userId: string, templates: TemplateOut[]) {
+  const last = await lastSetsFor(
+    pool,
+    userId,
+    templates.flatMap((t) => t.exercises.map((e) => e.exerciseId)),
+  );
+  return templates.map((template) => ({
+    templateId: template.id,
+    kind: template.kind,
+    name: template.name,
+    activity: template.activity,
+    durationSeconds: template.defaultDurationMinutes ? template.defaultDurationMinutes * 60 : null,
+    exercises: buildPrefill(template.exercises, last).map((exercise, i) => ({
+      ...exercise,
+      name: template.exercises[i].name,
+      category: template.exercises[i].category,
+    })),
+  }));
+}
+
 export interface SaveResult {
   id: string;
   /** PRs this save set — for a duplicate, the ones the first save set, so a retry still shows them. */
@@ -359,8 +402,13 @@ export async function saveSession(
   userId: string,
   input: SessionInput,
   existingId: string | null,
+  expectedVersion?: number,
 ): Promise<SaveResult> {
   return inTransaction(async (client) => {
+    await lockWorkoutWrites(client, userId);
+    if (expectedVersion !== undefined && (await workoutWriteVersion(client, userId)) !== expectedVersion) {
+      throw new RequestError(409, "Workout data was deleted.");
+    }
     // Archived exercises stay usable only where they already were (see assertExercisesUsable).
     const allowArchived = new Set<string>();
     if (existingId !== null) {
