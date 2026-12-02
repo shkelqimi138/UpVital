@@ -88,6 +88,23 @@ function RootLayoutNav() {
           name="profile/caffeine-log"
           options={{ headerShown: true, title: "Caffeine log", headerBackButtonDisplayMode: "minimal" }}
         />
+        {/* Train tab (gym tracker) screens. The editor and exercise screens set their own title. */}
+        <Stack.Screen
+          name="train/starters"
+          options={{
+            headerShown: true,
+            title: "Ready-made templates",
+            headerBackButtonDisplayMode: "minimal",
+          }}
+        />
+        <Stack.Screen
+          name="train/template/[id]"
+          options={{ headerShown: true, title: "Template", headerBackButtonDisplayMode: "minimal" }}
+        />
+        <Stack.Screen
+          name="train/exercise/[id]"
+          options={{ headerShown: true, title: "Exercise", headerBackButtonDisplayMode: "minimal" }}
+        />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="(auth)" />
