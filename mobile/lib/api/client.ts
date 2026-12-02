@@ -26,6 +26,7 @@ import {
   errorText,
 } from "../net-errors";
 import { supabase } from "../auth/supabase";
+import { cancelAllRestAlerts } from "../train/rest-timer";
 
 export const API_URL: string = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000";
 
@@ -164,6 +165,8 @@ export async function clearApiCache(): Promise<void> {
   } catch {
     // Best effort — a stale cache is scoped to the signed-out user's own id anyway.
   }
+  // That also dropped the workout in progress (lib/train/live-storage.ts); drop its rest alert too.
+  await cancelAllRestAlerts();
   emit(ONLINE);
 }
 

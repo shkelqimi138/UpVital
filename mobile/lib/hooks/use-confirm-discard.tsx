@@ -13,6 +13,7 @@ import { useCallback, useMemo, useRef } from "react";
 import { Alert, Keyboard, Pressable, StyleSheet } from "react-native";
 import { Icon } from "../../components/ui/Icon";
 import { useTheme } from "../theme";
+import { useScreenActiveRef } from "./announce";
 
 function BackButton({ onPress }: { onPress: () => void }) {
   const { textColor } = useTheme();
@@ -34,13 +35,16 @@ type Destination = Parameters<ReturnType<typeof useRouter>["replace"]>[0];
 export function useConfirmDiscard(dirty: boolean, fallback: Destination) {
   const router = useRouter();
   const leavingRef = useRef(false);
+  const screenActive = useScreenActiveRef();
 
   const leave = useCallback(() => {
-    if (leavingRef.current) return;
+    // Already gone (swiped back while a delete or save was in flight): going "back" now would
+    // close whatever screen they're on instead.
+    if (leavingRef.current || !screenActive.current) return;
     leavingRef.current = true;
     if (router.canGoBack()) router.back();
     else router.replace(fallback);
-  }, [router, fallback]);
+  }, [router, fallback, screenActive]);
 
   const requestLeave = useCallback(() => {
     Keyboard.dismiss();

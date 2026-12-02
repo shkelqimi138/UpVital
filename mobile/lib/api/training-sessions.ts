@@ -1,6 +1,6 @@
 // Client API wrapper for logged training sessions (strength or timed) and one-tap logging.
 // Weights are kg on the wire; screens convert with lib/units.
-import { apiGet, apiSend } from "./client";
+import { ApiError, apiGet, apiSend } from "./client";
 import type { SessionKind } from "./templates";
 
 export type SessionSource = "manual" | "one_tap" | "live";
@@ -87,6 +87,25 @@ export async function getSession(id: string): Promise<Session> {
 
 export async function createSession(input: SessionInput): Promise<SaveResult> {
   return apiSend<SaveResult>("POST", "/training-sessions", input);
+}
+
+/** The server's answer to a session that names a template that's gone — deleted, maybe on another
+ *  device (backend/src/lib/training-store.ts, saveSession). */
+const UNKNOWN_TEMPLATE = "Unknown template.";
+
+/**
+ * Saves a workout you did (Finish, a manual log). If its template was deleted since you started,
+ * the workout is saved without the link to it — rather than failing on every try, which would
+ * leave Discard as the only way out.
+ */
+export async function saveWorkout(input: SessionInput): Promise<SaveResult> {
+  try {
+    return await createSession(input);
+  } catch (err) {
+    const templateGone = err instanceof ApiError && err.status === 400 && err.message === UNKNOWN_TEMPLATE;
+    if (!input.templateId || !templateGone) throw err;
+    return createSession({ ...input, templateId: null });
+  }
 }
 
 /** Edits a session; fields left out keep their current value. */

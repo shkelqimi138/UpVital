@@ -8,6 +8,7 @@ import {
   detectNewPrs,
   type LastSet,
   type NewPr,
+  type SessionExerciseInput,
   type SessionInput,
   type TemplateInput,
 } from "./training";
@@ -340,7 +341,7 @@ export async function lastSetsFor(
 
 export interface SaveResult {
   id: string;
-  /** PRs this save set (empty for a duplicate). */
+  /** PRs this save set — for a duplicate, the ones the first save set, so a retry still shows them. */
   newPrs: (NewPr & { exerciseName: string })[];
   /** True when `clientId` matched a session already saved: nothing was written, `id` is that one. */
   duplicate: boolean;
@@ -420,7 +421,8 @@ export async function saveSession(
           `select id from training_sessions where user_id = $1 and client_id = $2`,
           [userId, input.clientId],
         );
-        return { id: existing.rows[0].id, newPrs: [], duplicate: true };
+        const firstId: string = existing.rows[0].id;
+        return { id: firstId, newPrs: await prsOfSavedSession(client, userId, firstId), duplicate: true };
       }
       id = r.rows[0].id;
     } else {
@@ -482,6 +484,35 @@ export async function saveSession(
     }));
     return { id, newPrs, duplicate: false };
   });
+}
+
+/**
+ * The PRs a saved session set: its sets as stored against the user's best from everything else.
+ * For a repeated save (same clientId — the app retries after a timeout that did go through), so it
+ * gets the first save's answer, "New PR!" included.
+ */
+async function prsOfSavedSession(db: Db, userId: string, sessionId: string): Promise<SaveResult["newPrs"]> {
+  const r = await db.query(
+    `select se.exercise_id, e.name, ss.reps, ss.weight_kg::float as weight_kg, ss.completed
+     from session_sets ss
+     join session_exercises se on se.id = ss.session_exercise_id
+     join exercises e on e.id = se.exercise_id
+     where se.session_id = $1
+     order by se.position, ss.set_number`,
+    [sessionId],
+  );
+  const names = new Map<string, string>(r.rows.map((row) => [row.exercise_id, row.name]));
+  if (names.size === 0) return [];
+  const exercises: SessionExerciseInput[] = [...names.keys()].map((exerciseId) => ({
+    exerciseId,
+    notes: null,
+    sets: r.rows
+      .filter((row) => row.exercise_id === exerciseId)
+      .map((row) => ({ reps: row.reps, weightKg: row.weight_kg, completed: row.completed })),
+  }));
+  const others = await bestByExercise(db, userId, "UTC", [...names.keys()], sessionId);
+  const prev = new Map([...others].map(([exId, b]) => [exId, b.estimatedOneRepMax]));
+  return detectNewPrs(exercises, prev).map((p) => ({ ...p, exerciseName: names.get(p.exerciseId) ?? "" }));
 }
 
 export async function deleteSession(userId: string, id: string): Promise<boolean> {
