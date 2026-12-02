@@ -2,7 +2,16 @@
 // a compact number input and a tappable card. They follow the Profile form kit's look
 // (components/profile/form.tsx) so the gym screens feel like the rest of the app.
 import type { ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type TextInputProps,
+} from "react-native";
 import { brand, radius, spacing, typography, useTheme } from "../../lib/theme";
 import { Card } from "../ui/Card";
 import { Icon } from "../ui/Icon";
@@ -127,6 +136,52 @@ export function PressableCard({
   );
 }
 
+/** A compact pill button inside a card (Log, Start): filled for the main one, outlined otherwise. */
+export function PillButton({
+  label,
+  onPress,
+  accessibilityLabel,
+  filled = false,
+  compact = false,
+  busy = false,
+  disabled = false,
+}: {
+  label: string;
+  onPress: () => void;
+  accessibilityLabel: string;
+  filled?: boolean;
+  /** Its own width instead of sharing the row. */
+  compact?: boolean;
+  busy?: boolean;
+  disabled?: boolean;
+}) {
+  const color = filled ? "#FFFFFF" : brand.green;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={busy || disabled}
+      hitSlop={4}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled: busy || disabled, busy }}
+      style={({ pressed }) => [
+        styles.pill,
+        compact && styles.pillCompact,
+        filled
+          ? { backgroundColor: brand.greenDeep, borderColor: brand.greenDeep }
+          : { borderColor: brand.green },
+        (pressed || disabled) && styles.pressed,
+      ]}
+    >
+      {busy ? (
+        <ActivityIndicator color={color} />
+      ) : (
+        <Text style={[typography.body, styles.pillText, { color }]}>{label}</Text>
+      )}
+    </Pressable>
+  );
+}
+
 /** Small round icon button (move up/down, remove) with a 44 pt touch target. */
 export function IconButton({
   icon,
@@ -190,5 +245,16 @@ const styles = StyleSheet.create({
   },
   pressableCard: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   iconButton: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
+  pill: {
+    flex: 1,
+    minHeight: 40,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pillCompact: { flex: 0, minWidth: 64 },
+  pillText: { fontWeight: "700" },
   pressed: { opacity: 0.5 },
 });

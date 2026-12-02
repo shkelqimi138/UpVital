@@ -105,6 +105,15 @@ function RootLayoutNav() {
           name="train/exercise/[id]"
           options={{ headerShown: true, title: "Exercise", headerBackButtonDisplayMode: "minimal" }}
         />
+        {/* Logging: the live workout (Start) and a saved / manually logged workout. */}
+        <Stack.Screen
+          name="train/session/live"
+          options={{ headerShown: true, title: "Workout", headerBackButtonDisplayMode: "minimal" }}
+        />
+        <Stack.Screen
+          name="train/session/[id]"
+          options={{ headerShown: true, title: "Workout", headerBackButtonDisplayMode: "minimal" }}
+        />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="(auth)" />
