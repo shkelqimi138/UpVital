@@ -2,7 +2,7 @@
 // sessions this week and the last session (days/weeks in the user's timezone, weeks from Monday).
 import { apiGet } from "./client";
 import type { SessionKind } from "./templates";
-import type { SessionSummary } from "./training-sessions";
+import type { SessionDraft, SessionSummary } from "./training-sessions";
 
 export type TodayOverview = {
   date: string;
@@ -14,6 +14,7 @@ export type TodayOverview = {
     kind: SessionKind;
     activity: string | null;
     defaultDurationMinutes: number | null;
+    draft?: SessionDraft;
   }[];
   doneToday: {
     id: string;

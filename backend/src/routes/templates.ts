@@ -4,17 +4,16 @@ import { Router } from "express";
 import { pool } from "../db";
 import { requireAuth } from "../middleware/auth";
 import { isUuid } from "../lib/validate";
-import { buildPrefill, parseSessionInput, parseTemplateInput } from "../lib/training";
+import { parseSessionInput, parseTemplateInput } from "../lib/training";
 import {
   copyTemplate,
   createTemplate,
   findTemplate,
-  lastSetsFor,
   listTemplates,
   saveSession,
   sendRequestError,
+  templateDrafts,
   updateTemplate,
-  type TemplateOut,
 } from "../lib/training-store";
 
 const router = Router();
@@ -22,7 +21,10 @@ const router = Router();
 const NOT_FOUND = { error: "Template not found." };
 
 router.get("/templates", requireAuth, async (req, res) => {
-  res.json(await listTemplates(req.userId!));
+  const userId = req.userId!;
+  const { mine, starters } = await listTemplates(userId);
+  const drafts = await templateDrafts(userId, mine);
+  res.json({ mine: mine.map((template, i) => ({ ...template, draft: drafts[i] })), starters });
 });
 
 router.post("/templates", requireAuth, async (req, res) => {
@@ -88,28 +90,6 @@ router.post("/templates/:id/copy", requireAuth, async (req, res) => {
   }
 });
 
-/** The session a template turns into: the plan's sets/reps with your last weights. */
-async function draftFrom(userId: string, template: TemplateOut) {
-  const last = await lastSetsFor(
-    pool,
-    userId,
-    template.exercises.map((e) => e.exerciseId),
-  );
-  const exercises = buildPrefill(template.exercises, last);
-  return {
-    templateId: template.id,
-    kind: template.kind,
-    name: template.name,
-    activity: template.activity,
-    durationSeconds: template.defaultDurationMinutes ? template.defaultDurationMinutes * 60 : null,
-    exercises: exercises.map((e, i) => ({
-      ...e,
-      name: template.exercises[i].name,
-      category: template.exercises[i].category,
-    })),
-  };
-}
-
 // The pre-filled draft, NOT saved: for "Start" (live session) and "edit before saving".
 router.get("/templates/:id/prefill", requireAuth, async (req, res) => {
   if (!isUuid(req.params.id)) {
@@ -121,7 +101,8 @@ router.get("/templates/:id/prefill", requireAuth, async (req, res) => {
     res.status(404).json(NOT_FOUND);
     return;
   }
-  res.json({ draft: await draftFrom(req.userId!, template) });
+  const [draft] = await templateDrafts(req.userId!, [template]);
+  res.json({ draft });
 });
 
 // One tap: logs the template as done, now (or at body.startedAt), with your last weights.
@@ -138,7 +119,7 @@ router.post("/templates/:id/log", requireAuth, async (req, res) => {
     res.status(404).json(NOT_FOUND);
     return;
   }
-  const draft = await draftFrom(req.userId!, template);
+  const [draft] = await templateDrafts(req.userId!, [template]);
   const body = req.body ?? {};
   const parsed = parseSessionInput({
     kind: draft.kind,

@@ -5,7 +5,7 @@ import { Router } from "express";
 import { pool } from "../db";
 import { requireAuth } from "../middleware/auth";
 import { getUserTimezone } from "../lib/timezone";
-import { listSessions } from "../lib/training-store";
+import { listScheduledTemplates, listSessions, templateDrafts } from "../lib/training-store";
 
 const router = Router();
 
@@ -21,13 +21,17 @@ router.get("/today", requireAuth, async (req, res) => {
   const { today, weekday, week_start: weekStart } = day.rows[0];
 
   const [suggested, todays, week, last] = await Promise.all([
-    pool.query(
-      `select id, name, kind, activity, default_duration_minutes
-       from workout_templates
-       where user_id = $1 and $2::smallint = any(weekdays)
-       order by position, created_at`,
-      [userId, weekday],
-    ),
+    listScheduledTemplates(userId, weekday).then(async (templates) => {
+      const drafts = await templateDrafts(userId, templates);
+      return templates.map(({ id, name, kind, activity, defaultDurationMinutes }, i) => ({
+        id,
+        name,
+        kind,
+        activity,
+        defaultDurationMinutes,
+        draft: drafts[i],
+      }));
+    }),
     pool.query(
       `select id, name, kind, activity, template_id, started_at, duration_seconds
        from training_sessions
@@ -46,13 +50,7 @@ router.get("/today", requireAuth, async (req, res) => {
   res.json({
     date: today,
     weekday,
-    suggested: suggested.rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      kind: r.kind,
-      activity: r.activity,
-      defaultDurationMinutes: r.default_duration_minutes,
-    })),
+    suggested,
     doneToday: todays.rows.map((r) => ({
       id: r.id,
       name: r.name,

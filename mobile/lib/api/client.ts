@@ -160,7 +160,9 @@ export async function clearApiCache(): Promise<void> {
   try {
     const keys = await AsyncStorage.getAllKeys();
     // Includes LAST_USER_KEY, so a signed-out device has no id left to look a cache up under.
-    const ours = keys.filter((k) => k.startsWith(CACHE_PREFIX));
+    // Older development builds kept pending workout writes here. Keep them until the
+    // outbox migrates them, even if the account signs out before the first load finishes.
+    const ours = keys.filter((k) => k.startsWith(CACHE_PREFIX) && !k.endsWith(":workout-outbox"));
     if (ours.length) await AsyncStorage.multiRemove(ours);
   } catch {
     // Best effort — a stale cache is scoped to the signed-out user's own id anyway.
@@ -253,6 +255,8 @@ async function errorFromResponse(res: Response): Promise<ApiError> {
 export type GetOptions = {
   /** Set false for responses that must never be served stale (exports, one-shot lookups). */
   cache?: boolean;
+  userId?: string;
+  retry?: boolean;
 };
 
 /** Authenticated GET. Caches on success and falls back to that cache when offline. */
@@ -263,12 +267,15 @@ export async function apiGet<T>(path: string, options: GetOptions = {}): Promise
   let userId: string;
   try {
     ({ token, userId } = await session());
+    if (options.userId && options.userId !== userId) {
+      throw new ApiError("auth", "Please log in to the account that saved this workout.");
+    }
   } catch (err) {
     // Offline with an expired token looks exactly like a sign-out from here. Falling back to
     // the cache under the last known user keeps the app usable instead of telling someone in
     // Airplane Mode that they've been logged out. A real sign-out clears both, so there's
     // nothing left to serve then.
-    if (useCache) {
+    if (useCache && !options.userId) {
       const previous = await lastKnownUserId();
       if (previous) {
         const cached = await readCache<T>(previous, path);
@@ -282,7 +289,8 @@ export async function apiGet<T>(path: string, options: GetOptions = {}): Promise
   }
 
   let apiError: ApiError = new ApiError("unknown", GENERIC_MESSAGE);
-  for (let attempt = 0; attempt <= GET_MAX_RETRIES; attempt++) {
+  const maxRetries = options.retry === false ? 0 : GET_MAX_RETRIES;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       const res = await fetchWithTimeout(`${API_URL}${path}`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -310,7 +318,7 @@ export async function apiGet<T>(path: string, options: GetOptions = {}): Promise
           return cached.body;
         }
       }
-      if (attempt < GET_MAX_RETRIES) {
+      if (attempt < maxRetries) {
         await delay(GET_RETRY_DELAY_MS * (attempt + 1));
         continue;
       }
@@ -333,6 +341,8 @@ export async function apiGet<T>(path: string, options: GetOptions = {}): Promise
 export type SendOptions = {
   /** Override the default 20s cap. Bulk HealthKit uploads legitimately take longer. */
   timeoutMs?: number;
+  /** Deferred writes can only be sent with the credentials of the account that queued them. */
+  userId?: string;
 };
 
 /** Authenticated write. Never cached and never served stale — a write either happened or didn't. */
@@ -342,7 +352,10 @@ export async function apiSend<T = void>(
   body?: unknown,
   options: SendOptions = {},
 ): Promise<T> {
-  const { token } = await session();
+  const { token, userId } = await session();
+  if (options.userId && options.userId !== userId) {
+    throw new ApiError("auth", "Please log in to the account that saved this workout.");
+  }
   const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
   if (body !== undefined) headers["Content-Type"] = "application/json";
 

@@ -1,5 +1,15 @@
 // API client to delete the account, wipe health data and send the password-changed email
-import { apiSend, clearApiCache } from "./client";
+import { supabase } from "../auth/supabase";
+import { getWorkoutOutbox } from "../train/workout-sync";
+import { ApiError, apiSend, clearApiCache } from "./client";
+
+async function eraseAccountData(action: (userId: string) => Promise<void>): Promise<void> {
+  const { data } = await supabase.auth.getSession();
+  const userId = data.session?.user.id;
+  if (!userId) throw new ApiError("auth", "You're signed out. Please log in again.");
+  await getWorkoutOutbox(userId).eraseAfter(() => action(userId));
+  await clearApiCache();
+}
 
 /** Deletes the Supabase Auth user and, via cascade, every row of the user's data. Irreversible.
  *  `email` is the user's own address, re-typed as confirmation; the backend verifies it matches
@@ -7,17 +17,15 @@ import { apiSend, clearApiCache } from "./client";
 /** `appleAuthorizationCode` (Apple-ID accounts): a fresh code from Apple, so the server can also
  *  revoke the Sign in with Apple link. */
 export async function deleteAccount(email: string, appleAuthorizationCode?: string): Promise<void> {
-  await apiSend("DELETE", "/account", { email, appleAuthorizationCode });
-  // The offline cache holds this user's health data — it must not outlive the account.
-  await clearApiCache();
+  await eraseAccountData((userId) =>
+    apiSend("DELETE", "/account", { email, appleAuthorizationCode }, { userId }),
+  );
 }
 
-/** Wipes the user's health data (samples, workouts, scores, insights) but KEEPS the account and
+/** Wipes the user's health and training data but KEEPS the account and
  *  settings. The app is empty until the next sync re-imports from Apple Health. */
 export async function wipeMyData(): Promise<void> {
-  await apiSend("POST", "/account/wipe-data");
-  // Drop the offline cache so the app doesn't keep showing the now-deleted numbers.
-  await clearApiCache();
+  await eraseAccountData((userId) => apiSend("POST", "/account/wipe-data", undefined, { userId }));
 }
 
 /** Asks the backend to send the "your password was changed" security email. Best-effort — the

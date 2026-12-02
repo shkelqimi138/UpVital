@@ -1,6 +1,7 @@
 // Client API wrapper for workout templates ("Monday Session"), the user's own and the built-in
 // starters. Weights are kg on the wire; screens convert with lib/units.
 import { ApiError, apiGet, apiSend } from "./client";
+import type { SessionDraft } from "./training-sessions";
 
 export type SessionKind = "strength" | "timed";
 
@@ -25,6 +26,8 @@ export type Template = {
   /** True for a built-in starter (read-only; copy it to edit). */
   starter: boolean;
   exercises: TemplateExercise[];
+  /** Last synced session payload for logging without a connection. */
+  draft?: SessionDraft;
 };
 
 export type TemplateInput = {

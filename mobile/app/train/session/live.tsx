@@ -20,9 +20,8 @@ import { SessionExerciseCard } from "../../../components/train/SessionExerciseCa
 import { Card } from "../../../components/ui/Card";
 import { friendlyMessage } from "../../../lib/api/client";
 import type { Exercise } from "../../../lib/api/exercises";
-import { saveWorkout } from "../../../lib/api/training-sessions";
 import { useAuth } from "../../../lib/auth/auth-context";
-import { useAnnouncedState, useScreenActiveRef } from "../../../lib/hooks/announce";
+import { announce, useAnnouncedState, useScreenActiveRef } from "../../../lib/hooks/announce";
 import { useConfirmDiscard } from "../../../lib/hooks/use-confirm-discard";
 import { usePreferences } from "../../../lib/preferences";
 import { brand, spacing, typography, useTheme } from "../../../lib/theme";
@@ -42,6 +41,7 @@ import {
   type SetRow,
 } from "../../../lib/train/session-form";
 import { formatClock, formatTimeOfDay } from "../../../lib/train/session-format";
+import { getWorkoutOutbox } from "../../../lib/train/workout-sync";
 
 export default function LiveWorkoutScreen() {
   const router = useRouter();
@@ -56,6 +56,7 @@ export default function LiveWorkoutScreen() {
   const [now, setNow] = useState(() => Date.now());
   const [pickerOpen, setPickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [error, setError] = useAnnouncedState(screenActive);
   // Set once the workout is saved or discarded, so nothing writes it back to the phone after.
   const doneRef = useRef(false);
@@ -94,7 +95,7 @@ export default function LiveWorkoutScreen() {
 
   // Keep every change on the phone.
   useEffect(() => {
-    if (draft && userId && !doneRef.current) void saveLiveDraft(userId, draft);
+    if (draft && userId && !doneRef.current) void saveLiveDraft(userId, draft, true);
   }, [draft, userId]);
 
   // The clocks. Both are worked out from stored timestamps, so time in the background counts.
@@ -173,31 +174,38 @@ export default function LiveWorkoutScreen() {
 
   async function save() {
     const current = draftRef.current;
-    if (!current || !userId) return;
+    if (!current || !userId || savingRef.current) return;
     const result = sessionInputFromForm(current.form, unit, { durationSeconds: elapsedSeconds(current) });
     if (!result.ok) {
       setError(result.error);
       return;
     }
+    savingRef.current = true;
     setSaving(true);
     try {
-      // The draft's clientId makes a retry (after a timeout that did save) return the first save.
-      const saved = await saveWorkout({
-        ...result.value,
+      const saved = await getWorkoutOutbox(userId).submit({
+        kind: "session",
+        name: result.value.name,
+        templateId: result.value.templateId ?? null,
         startedAt: current.startedAt,
-        source: "live",
         clientId: current.clientId,
+        input: { ...result.value, source: "live" },
       });
       doneRef.current = true;
       restTokenRef.current = null;
-      await cancelRestAlert(current.restNotificationId);
-      await clearLiveDraft(userId);
+      await clearLiveDraft(userId, current.clientId);
       // Went back while it saved: it's saved — don't pull them away from the screen they're on.
       if (!screenActive.current) return;
+      if (!saved) {
+        announce("Workout saved on this phone and waiting to sync.");
+        leave();
+        return;
+      }
       setPendingPrs(saved.id, saved.newPrs);
       router.replace({ pathname: "/train/session/[id]", params: { id: saved.id } });
     } catch (err) {
       setError(friendlyMessage(err));
+      savingRef.current = false;
       setSaving(false);
     }
   }
@@ -219,6 +227,7 @@ export default function LiveWorkoutScreen() {
   }
 
   function confirmDiscard() {
+    if (savingRef.current) return;
     Keyboard.dismiss();
     Alert.alert("Discard this workout?", "Nothing from it will be saved.", [
       { text: "Keep it", style: "cancel" },
@@ -229,8 +238,7 @@ export default function LiveWorkoutScreen() {
           const current = draftRef.current;
           doneRef.current = true;
           restTokenRef.current = null;
-          await cancelRestAlert(current?.restNotificationId ?? null);
-          if (userId) await clearLiveDraft(userId);
+          if (userId && current) await clearLiveDraft(userId, current.clientId);
           leave();
         },
       },

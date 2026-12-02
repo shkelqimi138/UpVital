@@ -14,6 +14,8 @@ create table if not exists profiles (
 -- columns (added in Stage 6) — CREATE TABLE IF NOT EXISTS above won't backfill columns
 -- onto an already-existing table, so add them explicitly.
 alter table profiles add column if not exists timezone text not null default 'UTC';
+-- Incremented by Delete my data so a workout upload prepared before the wipe cannot recreate it.
+alter table profiles add column if not exists workout_write_version integer not null default 0;
 alter table profiles add column if not exists step_goal integer;
 alter table profiles add column if not exists sleep_goal_hours numeric;
 -- Active-energy daily goal (kcal), user-set like the step/sleep goals; null = no goal shown.

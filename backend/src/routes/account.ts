@@ -5,6 +5,7 @@ import { supabaseAdmin } from "../supabase";
 import { requireAuth } from "../middleware/auth";
 import { canonicalEmail } from "../lib/validate";
 import { revokeAppleSignIn } from "../lib/apple-revoke";
+import { lockWorkoutWrites } from "../lib/training-store";
 
 const router = Router();
 
@@ -142,6 +143,12 @@ router.post("/account/wipe-data", requireAuth, async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query("begin");
+    await lockWorkoutWrites(client, req.userId!);
+    await client.query(
+      `insert into profiles (id, workout_write_version) values ($1, 1)
+       on conflict (id) do update set workout_write_version = profiles.workout_write_version + 1`,
+      [req.userId],
+    );
     await client.query("delete from raw_health_samples where user_id = $1", [req.userId]);
     await client.query("delete from workouts where user_id = $1", [req.userId]);
     await client.query("delete from daily_metrics where user_id = $1", [req.userId]);

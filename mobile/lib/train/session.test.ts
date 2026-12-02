@@ -13,6 +13,7 @@ import {
   formFromSession,
   isSessionFormDirty,
   nextUpAfter,
+  oneTapInput,
   removeSet,
   repeatFormFromSession,
   sessionInputFromForm,
@@ -78,6 +79,15 @@ const session: Session = {
 };
 
 describe("session form", () => {
+  it("takes an independent one-tap snapshot of the resolved plan and exact weights", () => {
+    const plan = structuredClone(draft);
+    const input = oneTapInput(plan);
+    plan.exercises[0].sets[0].weightKg = 90;
+    plan.exercises.pop();
+    assert.equal(input.source, "one_tap");
+    assert.equal(input.exercises.length, 2);
+    assert.deepEqual(input.exercises[0].sets[0], { reps: 12, weightKg: 61.23, completed: true });
+  });
   it("starts a live workout with nothing ticked and finishes with the clock's length", () => {
     const form = formFromDraft(draft, "lb", false);
     assert.equal(completedSetCount(form), 0);

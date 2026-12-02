@@ -109,6 +109,23 @@ export function formFromDraft(draft: SessionDraft, unit: WeightUnit, completed: 
   };
 }
 
+/** Freeze the last synced plan and its exact kg values when the user taps Log. */
+export function oneTapInput(draft: SessionDraft): SessionInput {
+  return {
+    kind: draft.kind,
+    name: draft.name,
+    activity: draft.activity,
+    templateId: draft.templateId,
+    durationSeconds: draft.durationSeconds,
+    source: "one_tap",
+    exercises: draft.exercises.map(({ exerciseId, notes, sets }) => ({
+      exerciseId,
+      notes,
+      sets: sets.map((set) => ({ ...set, completed: true })),
+    })),
+  };
+}
+
 /** A saved session, to view and edit it. */
 export function formFromSession(session: Session, unit: WeightUnit): SessionForm {
   return {

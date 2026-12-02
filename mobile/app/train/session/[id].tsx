@@ -24,12 +24,12 @@ import {
   deleteSession,
   getSession,
   getTemplatePrefill,
-  saveWorkout,
   updateSession,
   type NewPr,
   type Session,
 } from "../../../lib/api/training-sessions";
-import { useAnnouncedState, useScreenActiveRef } from "../../../lib/hooks/announce";
+import { useAuth } from "../../../lib/auth/auth-context";
+import { announce, useAnnouncedState, useScreenActiveRef } from "../../../lib/hooks/announce";
 import { useConfirmDiscard } from "../../../lib/hooks/use-confirm-discard";
 import { usePreferences } from "../../../lib/preferences";
 import { spacing, typography, useTheme } from "../../../lib/theme";
@@ -49,6 +49,7 @@ import {
 } from "../../../lib/train/session-form";
 import { formatSessionDay, formatTimeOfDay } from "../../../lib/train/session-format";
 import { useStartLive } from "../../../lib/train/use-start-live";
+import { getWorkoutOutbox } from "../../../lib/train/workout-sync";
 
 const SOURCE_LABEL: Record<Session["source"], string> = {
   live: "Live workout",
@@ -62,6 +63,7 @@ export default function SessionScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const { weight: unit } = usePreferences();
+  const { session: authSession } = useAuth();
   const screenActive = useScreenActiveRef();
   const [session, setSession] = useState<Session | null>(null);
   const [form, setForm] = useState<SessionForm | null>(null);
@@ -70,6 +72,7 @@ export default function SessionScreen() {
   const [notFound, setNotFound] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useAnnouncedState(screenActive);
   const [prs, setPrs] = useState<NewPr[]>([]);
@@ -136,7 +139,9 @@ export default function SessionScreen() {
     setForm((f) => (f ? { ...f, exercises: [...f.exercises, exerciseRowFor(exercise, true)] } : f));
 
   async function handleSave() {
-    if (!form) return;
+    if (!form || savingRef.current) return;
+    const userId = authSession?.user.id;
+    if (!userId) return;
     Keyboard.dismiss();
     setError(null);
     const result = sessionInputFromForm(form, unit);
@@ -144,16 +149,25 @@ export default function SessionScreen() {
       setError(result.error);
       return;
     }
+    savingRef.current = true;
     setSaving(true);
     try {
       if (isNew) {
-        const saved = await saveWorkout({
-          ...result.value,
-          source: "manual",
+        const saved = await getWorkoutOutbox(userId).submit({
+          kind: "session",
           clientId: clientIdRef.current,
+          name: result.value.name,
+          templateId: result.value.templateId ?? null,
+          startedAt: new Date().toISOString(),
+          input: { ...result.value, source: "manual" },
         });
         // Went back while it saved: it's saved — don't pull them away from the screen they're on.
         if (!screenActive.current) return;
+        if (!saved) {
+          announce("Workout saved on this phone and waiting to sync.");
+          leave();
+          return;
+        }
         // Show the saved workout (with its PRs) in place of this form.
         setPendingPrs(saved.id, saved.newPrs);
         router.replace({ pathname: "/train/session/[id]", params: { id: saved.id } });
@@ -166,12 +180,14 @@ export default function SessionScreen() {
       if (saved.newPrs.length > 0) {
         leaveAfterPrsRef.current = true;
         setPrs(saved.newPrs);
+        savingRef.current = false;
         setSaving(false);
       } else {
         leave();
       }
     } catch (err) {
       setError(friendlyMessage(err));
+      savingRef.current = false;
       setSaving(false);
     }
   }
