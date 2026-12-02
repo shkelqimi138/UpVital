@@ -17,6 +17,7 @@ import { usePreferences } from "../../lib/preferences";
 import { brand, layout, spacing, typography, useTheme } from "../../lib/theme";
 import { formatSessionDay, localSessionDate, sessionSummaryLine } from "../../lib/train/session-format";
 import { useTemplateWorkoutActions } from "../../lib/train/use-template-workout-actions";
+import { pendingOneTapTemplateIds } from "../../lib/train/workout-outbox";
 import { useWorkoutOutbox } from "../../lib/train/workout-sync";
 
 export default function TodayScreen() {
@@ -66,11 +67,7 @@ export default function TodayScreen() {
   const day = localSessionDate(new Date());
   const currentPlan = overview?.date.slice(0, 10) === day;
   const done = new Map(overview?.doneToday.map((session) => [session.templateId, session.id]));
-  const pending = new Set(
-    snapshot.entries
-      .filter(({ save, error }) => !error && localSessionDate(new Date(save.startedAt)) === day)
-      .map(({ save }) => save.templateId),
-  );
+  const pending = pendingOneTapTemplateIds(snapshot.entries, day);
   const last = overview?.lastSession;
   const visiblePrs = isFocused ? actions.prs : [];
 

@@ -34,6 +34,7 @@ import {
 import { templateSummary } from "../../lib/train/template-form";
 import { useTemplateWorkoutActions } from "../../lib/train/use-template-workout-actions";
 import { formatWeekdays } from "../../lib/train/weekdays";
+import { pendingOneTapTemplateIds } from "../../lib/train/workout-outbox";
 import { useWorkoutOutbox } from "../../lib/train/workout-sync";
 import type { WeightUnit } from "../../lib/units";
 
@@ -95,17 +96,7 @@ export default function TrainScreen() {
   const actions = useTemplateWorkoutActions(load);
   const visiblePrs = isFocused ? actions.prs : [];
   const day = localSessionDate(new Date());
-  const pendingTemplateIds = new Set(
-    snapshot.entries
-      .filter(
-        ({ save, error }) =>
-          !error &&
-          save.kind === "session" &&
-          save.input.source === "one_tap" &&
-          localSessionDate(new Date(save.startedAt)) === day,
-      )
-      .map(({ save }) => save.templateId),
-  );
+  const pendingTemplateIds = pendingOneTapTemplateIds(snapshot.entries, day);
   const showLive = live && !outbox?.canReplaceDraft(live.clientId);
 
   const loadLibrary = useCallback(async () => {
@@ -303,7 +294,7 @@ function TemplatesSection({
   templates: Template[];
   logging: string | null;
   starting: string | null;
-  pendingTemplateIds: ReadonlySet<string | null>;
+  pendingTemplateIds: ReadonlySet<string>;
   onLog: (t: Template) => void;
   onStart: (t: Template) => void;
 }) {

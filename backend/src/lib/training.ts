@@ -527,3 +527,38 @@ export function buildPrefill(
     return { exerciseId: te.exerciseId, notes: null, sets };
   });
 }
+
+/** A template as buildDraft needs it: the plan plus each exercise's display name and category. */
+export interface DraftTemplate {
+  id: string;
+  kind: SessionKind;
+  name: string;
+  activity: string | null;
+  defaultDurationMinutes: number | null;
+  exercises: (TemplateExerciseRow & { name: string; category: string })[];
+}
+
+/** The session a template turns into (for Log, Start and Today): the plan with your last weights. */
+export function buildDraft(template: DraftTemplate, lastSets: Map<string, LastSet[]>) {
+  return {
+    templateId: template.id,
+    kind: template.kind,
+    name: template.name,
+    activity: template.activity,
+    durationSeconds: template.defaultDurationMinutes ? template.defaultDurationMinutes * 60 : null,
+    exercises: buildPrefill(template.exercises, lastSets).map((exercise, i) => ({
+      ...exercise,
+      name: template.exercises[i].name,
+      category: template.exercises[i].category,
+    })),
+  };
+}
+
+/** The optional `writeVersion` on a new session: absent, or a non-negative whole number. */
+export function parseWriteVersion(value: unknown): Parsed<number | undefined> {
+  if (value === undefined) return { ok: true, value: undefined };
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+    return { ok: false, error: "Invalid workout write version." };
+  }
+  return { ok: true, value };
+}

@@ -5,7 +5,7 @@ import type { PoolClient } from "pg";
 import { pool } from "../db";
 import {
   E1RM_SQL,
-  buildPrefill,
+  buildDraft,
   detectNewPrs,
   type LastSet,
   type NewPr,
@@ -47,10 +47,15 @@ export class RequestError extends Error {
   constructor(
     public status: 400 | 404 | 409,
     message: string,
+    /** Machine-readable reason for the app, sent as `{ code }` next to the message. */
+    public code?: string,
   ) {
     super(message);
   }
 }
+
+/** A save prepared before "Delete my data": the app drops it instead of showing an error. */
+export const WORKOUT_DATA_DELETED = "workout_data_deleted";
 
 // ---------------------------------------------------------------------------------------------
 // Exercises
@@ -368,18 +373,7 @@ export async function templateDrafts(userId: string, templates: TemplateOut[]) {
     userId,
     templates.flatMap((t) => t.exercises.map((e) => e.exerciseId)),
   );
-  return templates.map((template) => ({
-    templateId: template.id,
-    kind: template.kind,
-    name: template.name,
-    activity: template.activity,
-    durationSeconds: template.defaultDurationMinutes ? template.defaultDurationMinutes * 60 : null,
-    exercises: buildPrefill(template.exercises, last).map((exercise, i) => ({
-      ...exercise,
-      name: template.exercises[i].name,
-      category: template.exercises[i].category,
-    })),
-  }));
+  return templates.map((template) => buildDraft(template, last));
 }
 
 export interface SaveResult {
@@ -407,7 +401,7 @@ export async function saveSession(
   return inTransaction(async (client) => {
     await lockWorkoutWrites(client, userId);
     if (expectedVersion !== undefined && (await workoutWriteVersion(client, userId)) !== expectedVersion) {
-      throw new RequestError(409, "Workout data was deleted.");
+      throw new RequestError(409, "Workout data was deleted.", WORKOUT_DATA_DELETED);
     }
     // Archived exercises stay usable only where they already were (see assertExercisesUsable).
     const allowArchived = new Set<string>();
@@ -799,7 +793,7 @@ export function sendRequestError(
   conflictMessage = "That already exists.",
 ): boolean {
   if (err instanceof RequestError) {
-    res.status(err.status).json({ error: err.message });
+    res.status(err.status).json(err.code ? { error: err.message, code: err.code } : { error: err.message });
     return true;
   }
   if ((err as { code?: string } | null)?.code === "23505") {

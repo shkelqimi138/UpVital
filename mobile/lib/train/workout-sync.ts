@@ -3,10 +3,11 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Network from "expo-network";
 import { useEffect, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
-import { ApiError, friendlyMessage } from "../api/client";
+import { ApiError } from "../api/client";
 import { getWorkoutWriteVersion, saveWorkout } from "../api/training-sessions";
 import { useAuth } from "../auth/auth-context";
 import { clearLiveDraft } from "./live-storage";
+import { workoutSaveErrorAction } from "./workout-save-errors";
 import { EMPTY_OUTBOX, WorkoutOutbox, type WorkoutSave } from "./workout-outbox";
 
 const RETRY_MS = 15_000;
@@ -58,20 +59,7 @@ export function getWorkoutOutbox(userId: string): WorkoutOutbox {
       }
       return result;
     },
-    onError: (error) => {
-      if (
-        error instanceof ApiError &&
-        error.status === 409 &&
-        error.message === "Workout data was deleted."
-      ) {
-        return { kind: "discard" };
-      }
-      if (error instanceof ApiError && error.kind === "auth") return { kind: "pause" };
-      if (error instanceof ApiError && error.kind === "client" && error.status !== 429) {
-        return { kind: "reject", message: friendlyMessage(error) };
-      }
-      return { kind: "retry" };
-    },
+    onError: workoutSaveErrorAction,
   });
   outboxes.set(userId, outbox);
   return outbox;

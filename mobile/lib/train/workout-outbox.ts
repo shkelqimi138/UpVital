@@ -1,6 +1,7 @@
 // Persistent workout delivery shared by Today, Train, and the workout forms. The app supplies
 // storage and the API adapter so retries and concurrency can be tested without React Native.
 import type { NewPr, SaveResult, SessionInput } from "../api/training-sessions";
+import { localSessionDate } from "./session-format";
 
 export type WorkoutSave = {
   clientId: string;
@@ -12,7 +13,8 @@ export type WorkoutSave = {
   | { kind: "session"; input: SessionInput }
 );
 
-type Entry = { save: WorkoutSave; error?: string; writeVersion?: number };
+export type OutboxEntry = { save: WorkoutSave; error?: string; writeVersion?: number };
+type Entry = OutboxEntry;
 type Snapshot = {
   entries: readonly Entry[];
   foregroundId: string | null;
@@ -27,6 +29,24 @@ type OutboxDependencies = {
   send: (save: WorkoutSave, writeVersion: number) => Promise<SaveResult>;
   onError: (error: unknown) => { kind: "retry" | "pause" | "discard" } | { kind: "reject"; message: string };
 };
+
+/** Templates with a one-tap Log for `day` (YYYY-MM-DD, phone time) still waiting to sync. Today and
+ * Train both disable Log for these, so one tap can't queue the same workout twice. */
+export function pendingOneTapTemplateIds(entries: readonly OutboxEntry[], day: string): Set<string> {
+  const ids = new Set<string>();
+  for (const { save, error } of entries) {
+    if (
+      !error &&
+      save.kind === "session" &&
+      save.input.source === "one_tap" &&
+      save.templateId !== null &&
+      localSessionDate(new Date(save.startedAt)) === day
+    ) {
+      ids.add(save.templateId);
+    }
+  }
+  return ids;
+}
 
 export const EMPTY_OUTBOX: Snapshot = { entries: [], foregroundId: null, revision: 0, celebrations: [] };
 
