@@ -3,10 +3,18 @@
 import { Router } from "express";
 import { pool } from "../db";
 import { requireAuth } from "../middleware/auth";
-import { isUuid } from "../lib/validate";
+import { isUuid, isYmd } from "../lib/validate";
 import { getUserTimezone } from "../lib/timezone";
 import { parsePersonalRecordInput } from "../lib/training";
-import { bestByExercise, prHistory, usableExercises } from "../lib/training-store";
+import {
+  bestByExercise,
+  listManualRecords,
+  prHistory,
+  savePersonalRecord,
+  sendRequestError,
+  usableExercises,
+  type ManualRecordCursor,
+} from "../lib/training-store";
 
 const router = Router();
 
@@ -35,6 +43,25 @@ router.get("/personal-records/:exerciseId/history", requireAuth, async (req, res
   });
 });
 
+// Manual entries, newest first. The date and id of the last entry identify the next page.
+router.get("/personal-records/:exerciseId/manual", requireAuth, async (req, res) => {
+  const exerciseId = req.params.exerciseId.toLowerCase();
+  if (!isUuid(exerciseId)) {
+    res.status(404).json({ error: "Exercise not found." });
+    return;
+  }
+  const { before, beforeId } = req.query;
+  let cursor: ManualRecordCursor | null = null;
+  if (before !== undefined || beforeId !== undefined) {
+    if (!isYmd(before) || !isUuid(beforeId)) {
+      res.status(400).json({ error: "Paging needs both before (YYYY-MM-DD) and beforeId (record id)." });
+      return;
+    }
+    cursor = { achievedOn: before, id: beforeId.toLowerCase() };
+  }
+  res.json(await listManualRecords(req.userId!, exerciseId, cursor));
+});
+
 // A PR entered by hand (e.g. tested outside a logged session).
 router.post("/personal-records", requireAuth, async (req, res) => {
   const parsed = parsePersonalRecordInput(req.body);
@@ -42,19 +69,12 @@ router.post("/personal-records", requireAuth, async (req, res) => {
     res.status(400).json({ error: parsed.error });
     return;
   }
-  const v = parsed.value;
-  // New content: a deleted (archived) custom exercise doesn't take new PRs.
-  const exercise = (await usableExercises(pool, req.userId!, [v.exerciseId])).get(v.exerciseId);
-  if (!exercise || exercise.archived) {
-    res.status(400).json({ error: "Unknown exercise." });
-    return;
+  try {
+    const saved = await savePersonalRecord(req.userId!, parsed.value);
+    res.status(saved.duplicate ? 200 : 201).json({ id: saved.id });
+  } catch (err) {
+    if (!sendRequestError(res, err)) throw err;
   }
-  const result = await pool.query(
-    `insert into personal_records (user_id, exercise_id, weight_kg, reps, achieved_on, notes)
-     values ($1, $2, $3, $4, $5, $6) returning id`,
-    [req.userId, v.exerciseId, v.weightKg, v.reps, v.achievedOn, v.notes],
-  );
-  res.status(201).json({ id: result.rows[0].id });
 });
 
 // Deletes a PR entered by hand. (A PR from a session goes away by editing/deleting that session.)

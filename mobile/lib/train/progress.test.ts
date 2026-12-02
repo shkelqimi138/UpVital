@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ProgressPoint } from "../api/personal-records";
 import {
+  DAY_MS,
   rangePeriod,
   chartPoints,
   dayBest,
   emptyPrForm,
   pointsInRange,
+  preparePersonalRecordAttempt,
   prInputFromForm,
   progressChange,
   rangeStart,
@@ -52,10 +54,19 @@ test("the chart keeps each day's best, in order, in the user's unit", () => {
     "kg",
   );
   assert.deepEqual(data, [
-    { index: 0, date: "2026-11-28", e1rm: 90, byHand: null },
-    { index: 1, date: "2026-11-30", e1rm: 105, byHand: null },
+    { day: Date.UTC(2026, 10, 28) / DAY_MS, date: "2026-11-28", e1rm: 90, byHand: null },
+    { day: Date.UTC(2026, 10, 30) / DAY_MS, date: "2026-11-30", e1rm: 105, byHand: null },
   ]);
   assert.equal(chartPoints([point("2026-11-30", 100)], "lb")[0].e1rm, 220.5);
+});
+
+test("the horizontal distances between chart points reflect days elapsed", () => {
+  const data = chartPoints(
+    [point("2026-09-01", 100), point("2026-09-02", 105), point("2026-11-30", 110)],
+    "kg",
+  );
+  assert.equal(data[1].day - data[0].day, 1);
+  assert.equal(data[2].day - data[1].day, 89);
 });
 
 test("PRs entered by hand are kept off the line, so a 1-rep test isn't a dip", () => {
@@ -63,7 +74,12 @@ test("PRs entered by hand are kept off the line, so a 1-rep test isn't a dip", (
     [point("2026-11-01", 100), byHand("2026-11-15", 95), point("2026-11-30", 110)],
     "kg",
   );
-  assert.deepEqual(data[1], { index: 1, date: "2026-11-15", e1rm: null, byHand: 95 });
+  assert.deepEqual(data[1], {
+    day: Date.UTC(2026, 10, 15) / DAY_MS,
+    date: "2026-11-15",
+    e1rm: null,
+    byHand: 95,
+  });
   assert.equal(dayBest(data[1]), 95);
   assert.deepEqual(trendEnds(data), [100, 110]);
   assert.equal(progressChange(data), 10);
@@ -114,4 +130,18 @@ test("each range reads naturally in a sentence", () => {
   assert.equal(rangePeriod("3m"), "the last 3 months");
   assert.equal(rangePeriod("1y"), "the last year");
   assert.equal(rangePeriod("all"), "your whole history");
+});
+
+test("a PR retry preserves its client id and pre-save version for the same account and input", () => {
+  const input = { exerciseId: "ex-1", weightKg: 100, reps: 3, achievedOn: "2026-11-30", notes: null };
+  const first = preparePersonalRecordAttempt(null, "user-1", input, () => "first");
+  first.writeVersion = 0;
+  const retry = preparePersonalRecordAttempt(first, "user-1", { ...input }, () => "second");
+  assert.equal(retry.clientId, "first");
+  assert.equal(retry.writeVersion, 0);
+
+  const changed = preparePersonalRecordAttempt(first, "user-1", { ...input, reps: 4 }, () => "second");
+  assert.equal(changed.clientId, "second");
+  assert.equal(changed.writeVersion, undefined);
+  assert.equal(preparePersonalRecordAttempt(first, "user-2", input, () => "third").clientId, "third");
 });

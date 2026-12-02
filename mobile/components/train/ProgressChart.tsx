@@ -5,14 +5,14 @@ import { useMemo } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { CartesianChart, Line, Scatter } from "victory-native";
 import { brand, useTheme } from "../../lib/theme";
-import { dayFromYmd, type ChartPoint } from "../../lib/train/progress";
+import { DAY_MS, type ChartPoint } from "../../lib/train/progress";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-function shortDay(ymd: string | undefined): string {
-  if (!ymd) return "";
-  const d = dayFromYmd(ymd);
-  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+function shortDay(day: number): string {
+  if (!Number.isInteger(day)) return "";
+  const d = new Date(day * DAY_MS);
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
 
 export function ProgressChart({ data, label }: { data: ChartPoint[]; label: string }) {
@@ -34,7 +34,7 @@ export function ProgressChart({ data, label }: { data: ChartPoint[]; label: stri
     <View style={styles.wrap} accessible accessibilityLabel={label}>
       <CartesianChart
         data={data}
-        xKey="index"
+        xKey="day"
         yKeys={["e1rm", "byHand"]}
         padding={{ left: 4, bottom: 4, right: 12, top: 8 }}
         domain={{ y: [Math.max(0, low - pad), high + pad] }}
@@ -45,7 +45,7 @@ export function ProgressChart({ data, label }: { data: ChartPoint[]; label: stri
                 font,
                 tickCount: Math.min(4, data.length),
                 labelColor: subtleColor,
-                formatXLabel: (i) => shortDay(data[Math.round(i)]?.date),
+                formatXLabel: shortDay,
               }
             : undefined
         }

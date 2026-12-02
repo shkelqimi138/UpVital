@@ -312,6 +312,12 @@ create table if not exists personal_records (
   created_at timestamptz not null default now()
 );
 create index if not exists personal_records_user_exercise_idx on personal_records(user_id, exercise_id);
+-- Older rows and app versions have no retry id. PostgreSQL allows multiple nulls in this index.
+alter table personal_records add column if not exists client_id uuid;
+create unique index if not exists personal_records_user_client_id_idx
+  on personal_records(user_id, client_id);
+create index if not exists personal_records_manual_page_idx
+  on personal_records(user_id, exercise_id, achieved_on desc, id desc);
 
 alter table exercises          enable row level security;
 alter table workout_templates  enable row level security;
