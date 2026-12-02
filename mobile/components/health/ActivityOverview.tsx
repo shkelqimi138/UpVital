@@ -1,15 +1,16 @@
-// Activity tab screen: Day Strain gauge, hourly effort chart, and the workouts list.
+// Health tab → Activity section: Day Strain gauge, hourly effort chart, and the Apple Health workouts list.
 import { Link } from "expo-router";
+import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Canvas, LinearGradient, Rect, RadialGradient, vec } from "@shopify/react-native-skia";
-import { LoadError } from "../../components/ui/LoadError";
-import { OfflineBanner } from "../../components/ui/OfflineBanner";
-import { Card } from "../../components/ui/Card";
-import { Icon } from "../../components/ui/Icon";
-import { Skeleton } from "../../components/ui/Skeleton";
-import { StrainGauge } from "../../components/ui/StrainGauge";
+import { LoadError } from "../ui/LoadError";
+import { OfflineBanner } from "../ui/OfflineBanner";
+import { Card } from "../ui/Card";
+import { Icon } from "../ui/Icon";
+import { Skeleton } from "../ui/Skeleton";
+import { StrainGauge } from "../ui/StrainGauge";
 import { friendlyMessage } from "../../lib/api/client";
 import { getStrain, Strain } from "../../lib/api/strain";
 import {
@@ -106,7 +107,9 @@ function ActivitySkeleton() {
   );
 }
 
-export default function ActivityScreen() {
+/** The Activity section of the Health tab: Day Strain, hourly effort and Apple Health workouts.
+ *  `title` and `switcher` are the Health tab's shared header (title + section switcher). */
+export function ActivityOverview({ title, switcher }: { title: ReactNode; switcher: ReactNode }) {
   const { colors, textColor, subtleColor } = useTheme();
   const { energy: energyUnit } = usePreferences();
   const insets = useSafeAreaInsets();
@@ -151,7 +154,8 @@ export default function ActivityScreen() {
       contentContainerStyle={[styles.container, { paddingTop: insets.top + spacing.sm }]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
     >
-      <Text style={[typography.screenTitle, { color: textColor }]}>Activity</Text>
+      {title}
+      {switcher}
 
       <OfflineBanner />
 

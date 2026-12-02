@@ -51,6 +51,16 @@ const ICON_MAP = {
   units: "speedometer-outline",
   person: "person-outline",
   flag: "flag-outline",
+  // Train tab (gym tracker).
+  add: "add",
+  remove: "remove",
+  trash: "trash-outline",
+  search: "search-outline",
+  copy: "copy-outline",
+  arrowUp: "arrow-up",
+  arrowDown: "arrow-down",
+  stopwatch: "stopwatch-outline",
+  trophy: "trophy-outline",
 } as const satisfies Record<string, keyof typeof Ionicons.glyphMap>;
 
 export type IconName = keyof typeof ICON_MAP;

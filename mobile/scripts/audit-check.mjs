@@ -103,6 +103,45 @@ const ACCEPTED = [
       "patterns come from config files, never from users, and none of it is bundled into the app. " +
       "The fix is only in 11.x, which glob 13 (^10.2.2) doesn't accept.",
   },
+  {
+    url: "https://github.com/advisories/GHSA-c859-jr93-m5j4",
+    package: "minimatch",
+    version: ["3.1.5", "10.2.6"],
+    onlyRequiredBy: [
+      "@eslint/config-array",
+      "@eslint/eslintrc",
+      "@expo/fingerprint",
+      "@typescript-eslint/typescript-estree",
+      "eslint",
+      "eslint-plugin-import",
+      "eslint-plugin-react",
+      "glob",
+    ],
+    reviewBy: "2027-03-01",
+    note:
+      "minimatch.escape() output can match more or less than the literal input (affects 10.2.6; " +
+      "3.1.5 is outside the range). None of these lint/build tools call escape(), and none of it is " +
+      "bundled into the app. The fix is only in 11.0.8+, which glob 13 (^10.2.2) doesn't accept.",
+  },
+  {
+    url: "https://github.com/advisories/GHSA-qxr8-q827-836c",
+    package: "glob",
+    version: "13.0.7",
+    onlyRequiredBy: [
+      "@expo/cli",
+      "@expo/config",
+      "@expo/config-plugins",
+      "@expo/fingerprint",
+      "@expo/metro-config",
+    ],
+    reviewBy: "2027-03-01",
+    note:
+      "`ignore` patterns skip the brace-expansion limit, so a crafted ignore pattern can DoS. Only " +
+      "the Expo CLI/config/Metro config/fingerprint use it, with fixed ignore patterns written in " +
+      "their own code (e.g. '**/@(Carthage|Pods|node_modules)/**') — never user input, and none of " +
+      "it is bundled into the app. The fix is only in 14.0.6+, a major these Expo packages (^13) " +
+      "don't accept.",
+  },
 ];
 
 // `npm audit` exits non-zero when it finds anything, so capture rather than throw.

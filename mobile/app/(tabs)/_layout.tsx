@@ -50,10 +50,8 @@ export default function TabsLayout() {
     };
   }, []);
 
-  // Tabs are the design handoff's five (Home / Health / Activity / Coach / Profile) in its
-  // order. The routes behind them are still the existing screens — `trends` renders under
-  // "Health", `workouts` under "Activity", `insight` under "Coach" — so navigation is
-  // correct from the start and each screen gets rebuilt in place rather than moved twice.
+  // Five tabs: Home / Train / Health / Coach / Profile. Train (the gym tracker) took Activity's
+  // slot; Activity's content now lives in the Health tab behind its Metrics / Activity switcher.
   return (
     <Tabs
       screenOptions={{
@@ -79,17 +77,17 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="train"
+        options={{
+          title: "Train",
+          tabBarIcon: ({ color }) => <Icon name="dumbbell" size={tabBar.iconSize} color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name="health"
         options={{
           title: "Health",
           tabBarIcon: ({ color }) => <Icon name="health" size={tabBar.iconSize} color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="activity"
-        options={{
-          title: "Activity",
-          tabBarIcon: ({ color }) => <Icon name="chart" size={tabBar.iconSize} color={color} />,
         }}
       />
       <Tabs.Screen
