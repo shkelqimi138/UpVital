@@ -1,6 +1,6 @@
 // Train → exercise. `id` "new" creates a custom exercise; a built-in exercise opens read-only (with
-// how to do it); one of your own opens editable, with Remove. Removing only takes it out of your
-// library — workouts and templates that already use it keep it.
+// how to do it); one of your own opens editable, with Remove. Both show your progress and PRs.
+// Removing only takes it out of your library — workouts and templates that already use it keep it.
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Keyboard, StyleSheet, Text, View } from "react-native";
@@ -14,6 +14,7 @@ import {
   ReadOnlyRow,
   TextButton,
 } from "../../../components/profile/form";
+import { ExerciseProgress } from "../../../components/train/ExerciseProgress";
 import { Chip } from "../../../components/train/ui";
 import { LoadError } from "../../../components/ui/LoadError";
 import { Skeleton } from "../../../components/ui/Skeleton";
@@ -141,7 +142,8 @@ export default function ExerciseScreen() {
     return (
       <ProfilePage>
         <Stack.Screen options={{ title: "Exercise" }} />
-        <Hint>This exercise isn’t in your library any more.</Hint>
+        <Hint>This exercise isn’t in your library any more. Your history with it stays.</Hint>
+        <ExerciseProgress exerciseId={id} canAdd={false} />
       </ProfilePage>
     );
   }
@@ -169,6 +171,7 @@ export default function ExerciseScreen() {
           {exercise.muscle && <ReadOnlyRow label="Target" value={exercise.muscle} />}
           {exercise.equipment && <ReadOnlyRow label="Equipment" value={exercise.equipment} />}
         </FormCard>
+        <ExerciseProgress exerciseId={exercise.id} canAdd />
         {exercise.instructions && (
           <FormCard title="How to do it">
             <Text style={[typography.bodyLarge, { color: textColor }]}>{exercise.instructions}</Text>
@@ -232,6 +235,7 @@ export default function ExerciseScreen() {
       </FormCard>
       <PrimaryButton label="Save exercise" onPress={handleSave} busy={saving} disabled={removing} />
       <FormMessage error={error} />
+      {!isNew && <ExerciseProgress exerciseId={id} canAdd />}
       {!isNew && (
         <TextButton
           label="Remove exercise"

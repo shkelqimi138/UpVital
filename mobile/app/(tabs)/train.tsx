@@ -17,6 +17,7 @@ import { SettingsGroup, SettingsRow } from "../../components/ui/SettingsGroup";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { friendlyMessage } from "../../lib/api/client";
 import { getExercises, type Exercise } from "../../lib/api/exercises";
+import { getPersonalRecords, type PersonalRecord } from "../../lib/api/personal-records";
 import { getTemplates, type Template } from "../../lib/api/templates";
 import { getSessions, type SessionSummary } from "../../lib/api/training-sessions";
 import { usePreferences } from "../../lib/preferences";
@@ -28,6 +29,7 @@ import {
   formatDuration,
   formatSessionDay,
   formatTimeOfDay,
+  formatWeight,
   localSessionDate,
   sessionSummaryLine,
 } from "../../lib/train/session-format";
@@ -35,14 +37,15 @@ import { templateSummary } from "../../lib/train/template-form";
 import { useTemplateWorkoutActions } from "../../lib/train/use-template-workout-actions";
 import { formatWeekdays } from "../../lib/train/weekdays";
 import { useWorkoutOutbox } from "../../lib/train/workout-sync";
-import type { WeightUnit } from "../../lib/units";
+import { toDisplayWeight, type WeightUnit } from "../../lib/units";
 
-type Section = "templates" | "history" | "exercises";
+type Section = "templates" | "history" | "exercises" | "progress";
 
 const SECTIONS: { value: Section; label: string }[] = [
   { value: "templates", label: "Templates" },
   { value: "history", label: "History" },
   { value: "exercises", label: "Exercises" },
+  { value: "progress", label: "Progress" },
 ];
 
 const PAGE = 30;
@@ -56,6 +59,8 @@ export default function TrainScreen() {
   const [section, setSection] = useState<Section>("templates");
   const [templates, setTemplates] = useState<Template[] | null>(null);
   const [exercises, setExercises] = useState<Exercise[] | null>(null);
+  const [records, setRecords] = useState<PersonalRecord[] | null>(null);
+  const [recordsError, setRecordsError] = useState<string | null>(null);
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -109,7 +114,13 @@ export default function TrainScreen() {
   const showLive = live && !outbox?.canReplaceDraft(live.clientId);
 
   const loadLibrary = useCallback(async () => {
-    const [t, e] = await Promise.allSettled([getTemplates(), getExercises()]);
+    const [t, e, r] = await Promise.allSettled([getTemplates(), getExercises(), getPersonalRecords()]);
+    if (r.status === "fulfilled") {
+      setRecords(r.value);
+      setRecordsError(null);
+    } else {
+      setRecordsError(friendlyMessage(r.reason));
+    }
     if (t.status === "fulfilled") {
       setTemplates(t.value.mine);
       setTemplatesError(null);
@@ -180,9 +191,13 @@ export default function TrainScreen() {
     }
   }
 
-  const data = section === "templates" ? templates : section === "history" ? sessions : exercises;
-  const error =
-    section === "templates" ? templatesError : section === "history" ? sessionsError : exercisesError;
+  const lists = {
+    templates: [templates, templatesError],
+    history: [sessions, sessionsError],
+    exercises: [exercises, exercisesError],
+    progress: [records, recordsError],
+  } as const;
+  const [data, error] = lists[section];
 
   return (
     <>
@@ -227,7 +242,9 @@ export default function TrainScreen() {
                   ? "your templates"
                   : section === "history"
                     ? "your workouts"
-                    : "the exercises"
+                    : section === "progress"
+                      ? "your records"
+                      : "the exercises"
               }
               message={error}
               onRetry={() => void load()}
@@ -253,8 +270,10 @@ export default function TrainScreen() {
             moreError={moreError}
             onMore={() => void loadMore()}
           />
-        ) : (
+        ) : section === "exercises" ? (
           <ExercisesSection exercises={exercises!} />
+        ) : (
+          <ProgressSection records={records!} unit={unit} />
         )}
       </ScrollView>
       <NewPrSheet prs={visiblePrs} unit={unit} onClose={actions.closePrs} />
@@ -473,6 +492,52 @@ function ExercisesSection({ exercises }: { exercises: Exercise[] }) {
         label="New exercise"
         onPress={() => router.push({ pathname: "/train/exercise/[id]", params: { id: "new" } })}
       />
+    </View>
+  );
+}
+
+/** Your best lift per exercise (highest estimated 1-rep max), grouped by muscle group. */
+function ProgressSection({ records, unit }: { records: PersonalRecord[]; unit: WeightUnit }) {
+  const router = useRouter();
+  const { colors, textColor } = useTheme();
+  const groups = useMemo(() => {
+    const byCategory = new Map<string, PersonalRecord[]>();
+    for (const r of records) byCategory.set(r.category, [...(byCategory.get(r.category) ?? []), r]);
+    return sortCategories([...byCategory.keys()]).map((category) => ({
+      category,
+      records: byCategory.get(category)!,
+    }));
+  }, [records]);
+
+  if (records.length === 0) {
+    return (
+      <View style={styles.empty}>
+        <Text style={[typography.sectionTitle, { color: textColor }]}>No records yet</Text>
+        <Text style={[typography.body, { color: colors.textSecondary }]}>
+          Log a workout with weights and your best lift for each exercise shows up here.
+        </Text>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.list}>
+      {groups.map((g) => (
+        <SettingsGroup key={g.category} title={g.category} inset={false}>
+          {g.records.map((r) => (
+            <SettingsRow
+              key={r.exerciseId}
+              title={r.exerciseName}
+              subtitle={`${formatWeight(r.weightKg, unit)} × ${r.reps} · ${formatSessionDay(`${r.achievedOn}T12:00:00`)}`}
+              value={`${toDisplayWeight(r.estimatedOneRepMax, unit)} ${unit}`}
+              accessibilityHint="Estimated 1-rep max. Opens your progress on this exercise."
+              onPress={() => router.push({ pathname: "/train/exercise/[id]", params: { id: r.exerciseId } })}
+            />
+          ))}
+        </SettingsGroup>
+      ))}
+      <Text style={[typography.body, { color: colors.textSecondary }]}>
+        The number on the right is your estimated 1-rep max.
+      </Text>
     </View>
   );
 }

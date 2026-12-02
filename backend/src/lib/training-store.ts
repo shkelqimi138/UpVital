@@ -758,14 +758,14 @@ export async function bestByExercise(
 }
 
 /** Chart points for one exercise, oldest first: per session, its best estimated 1RM and top
- *  weight; plus each PR entered by hand. Capped at the NEWEST 1000 points. */
+ *  weight; plus each PR entered by hand (with its reps). Capped at the NEWEST 1000 points. */
 export async function prHistory(userId: string, tz: string, exerciseId: string) {
   const r = await pool.query(
     `select * from (
        select s.id as session_id, null::uuid as record_id,
               (s.started_at at time zone $3)::date as date, s.started_at as sort_at,
               max(${E1RM_SQL("ss.weight_kg", "ss.reps")})::float as e1rm,
-              max(ss.weight_kg)::float as top_weight_kg
+              max(ss.weight_kg)::float as top_weight_kg, null::int as reps
        from session_sets ss
        join session_exercises se on se.id = ss.session_exercise_id
        join training_sessions s on s.id = se.session_id
@@ -773,7 +773,7 @@ export async function prHistory(userId: string, tz: string, exerciseId: string) 
        group by s.id
        union all
        select null::uuid, pr.id, pr.achieved_on, pr.achieved_on::timestamp at time zone 'UTC',
-              ${E1RM_SQL("pr.weight_kg", "pr.reps")}::float, pr.weight_kg::float
+              ${E1RM_SQL("pr.weight_kg", "pr.reps")}::float, pr.weight_kg::float, pr.reps
        from personal_records pr
        where pr.user_id = $1 and pr.exercise_id = $2
      ) h
@@ -786,6 +786,8 @@ export async function prHistory(userId: string, tz: string, exerciseId: string) 
     date: row.date as string,
     estimatedOneRepMax: row.e1rm as number,
     topWeightKg: row.top_weight_kg as number,
+    // Only for a PR entered by hand; a session point is the best of several sets.
+    reps: row.reps as number | null,
     sessionId: row.session_id as string | null,
     recordId: row.record_id as string | null,
   }));
