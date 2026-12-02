@@ -22,11 +22,11 @@ import {
   OFFLINE_PATTERNS,
   TIMEOUT_MESSAGE,
   TIMEOUT_PATTERNS,
-  UserFacingError,
   errorText,
 } from "../net-errors";
 import { supabase } from "../auth/supabase";
 import { cancelAllRestAlerts } from "../train/rest-timer";
+import { ApiError, assertSessionOwner } from "./api-error";
 
 export const API_URL: string = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000";
 
@@ -50,18 +50,7 @@ const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 export { UserFacingError, friendlyMessage, isOfflineError, relativeTime } from "../net-errors";
 
-export type ApiErrorKind = "offline" | "timeout" | "auth" | "client" | "server" | "unknown";
-
-export class ApiError extends UserFacingError {
-  readonly kind: ApiErrorKind;
-  readonly status: number | null;
-  constructor(kind: ApiErrorKind, message: string, status: number | null = null) {
-    super(message);
-    this.name = "ApiError";
-    this.kind = kind;
-    this.status = status;
-  }
-}
+export { ApiError, type ApiErrorKind } from "./api-error";
 
 function classify(err: unknown): ApiError {
   if (err instanceof ApiError) return err;
@@ -226,9 +215,11 @@ async function errorFromResponse(res: Response): Promise<ApiError> {
   // Our own routes answer 4xx with { error }. That copy is written for humans and is far
   // more useful than a generic message, so it's the one we show.
   let serverMessage: string | null = null;
+  let serverCode: string | null = null;
   try {
     const body = await res.json();
     if (typeof body?.error === "string" && body.error.length <= 300) serverMessage = body.error;
+    if (typeof body?.code === "string" && body.code.length <= 60) serverCode = body.code;
   } catch {
     // non-JSON body (a proxy error page, most likely)
   }
@@ -249,6 +240,7 @@ async function errorFromResponse(res: Response): Promise<ApiError> {
     "client",
     serverMessage ?? "We couldn't complete that request. Please try again.",
     res.status,
+    serverCode,
   );
 }
 
@@ -267,9 +259,7 @@ export async function apiGet<T>(path: string, options: GetOptions = {}): Promise
   let userId: string;
   try {
     ({ token, userId } = await session());
-    if (options.userId && options.userId !== userId) {
-      throw new ApiError("auth", "Please log in to the account that saved this workout.");
-    }
+    assertSessionOwner(options.userId, userId);
   } catch (err) {
     // Offline with an expired token looks exactly like a sign-out from here. Falling back to
     // the cache under the last known user keeps the app usable instead of telling someone in
@@ -353,9 +343,7 @@ export async function apiSend<T = void>(
   options: SendOptions = {},
 ): Promise<T> {
   const { token, userId } = await session();
-  if (options.userId && options.userId !== userId) {
-    throw new ApiError("auth", "Please log in to the account that saved this workout.");
-  }
+  assertSessionOwner(options.userId, userId);
   const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
   if (body !== undefined) headers["Content-Type"] = "application/json";
 

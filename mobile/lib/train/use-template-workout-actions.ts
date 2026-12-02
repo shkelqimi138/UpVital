@@ -9,6 +9,7 @@ import { newClientId } from "./live-draft";
 import { formFromDraft, oneTapInput } from "./session-form";
 import { localSessionDate } from "./session-format";
 import { useStartLive } from "./use-start-live";
+import { pendingOneTapTemplateIds } from "./workout-outbox";
 import { getWorkoutOutbox } from "./workout-sync";
 
 type LoggableTemplate = Pick<Template, "id" | "name" | "kind" | "defaultDurationMinutes" | "draft">;
@@ -42,19 +43,7 @@ export function useTemplateWorkoutActions(afterUndo: () => Promise<void>) {
     const outbox = getWorkoutOutbox(userId);
     const now = new Date();
     const day = localSessionDate(now);
-    if (
-      outbox
-        .getSnapshot()
-        .entries.some(
-          ({ save, error }) =>
-            !error &&
-            save.kind === "session" &&
-            save.input.source === "one_tap" &&
-            save.templateId === template.id &&
-            localSessionDate(new Date(save.startedAt)) === day,
-        )
-    )
-      return;
+    if (pendingOneTapTemplateIds(outbox.getSnapshot().entries, day).has(template.id)) return;
     loggingRef.current = true;
     setLogging(template.id);
     setActionError(null);

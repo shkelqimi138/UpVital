@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { SaveResult } from "../api/training-sessions";
-import { WorkoutOutbox, type WorkoutSave } from "./workout-outbox";
+import { localSessionDate } from "./session-format";
+import { pendingOneTapTemplateIds, WorkoutOutbox, type WorkoutSave } from "./workout-outbox";
 
 const workout: WorkoutSave = {
   kind: "session",
@@ -217,4 +218,37 @@ test("a lost wipe response cannot rebind an unsent workout to the new version on
   assert.equal(await restarted.sync(() => true), false);
   assert.equal(data.raw, "[]");
   assert.equal(restarted.getSnapshot().revision, 0);
+});
+
+test("a save waiting for the right account stays queued and is sent after sign-in", async () => {
+  const data = stored();
+  let signedIn = false;
+  const outbox = new WorkoutOutbox({
+    read: async () => JSON.parse(data.raw),
+    write: async (entries) => {
+      data.raw = JSON.stringify(entries);
+    },
+    getWriteVersion: async () => 0,
+    send: async () => {
+      if (!signedIn) throw new Error("other account");
+      return saved;
+    },
+    onError: () => ({ kind: "pause" }),
+  });
+  assert.equal(await outbox.submit(workout), null);
+  assert.equal(await outbox.sync(() => true), false);
+  assert.equal(outbox.getSnapshot().entries.length, 1);
+  signedIn = true;
+  await outbox.sync(() => true);
+  assert.equal(outbox.getSnapshot().entries.length, 0);
+});
+
+test("only today's queued one-tap logs block Log for their template", () => {
+  const day = localSessionDate(new Date(templateLog.startedAt));
+  const live = { ...templateLog, clientId: "c3", input: { ...templateLog.input, source: "live" as const } };
+  const failed = { save: { ...templateLog, templateId: "template-2", clientId: "c4" }, error: "Nope" };
+  const ids = pendingOneTapTemplateIds([{ save: templateLog }, { save: live }, failed], day);
+  assert.deepEqual([...ids], ["template-1"]);
+  assert.equal(pendingOneTapTemplateIds([{ save: templateLog }], "2026-12-04").size, 0);
+  assert.equal(pendingOneTapTemplateIds([{ save: live }], day).size, 0);
 });

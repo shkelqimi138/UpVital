@@ -4,7 +4,7 @@ import { Router } from "express";
 import { pool } from "../db";
 import { requireAuth } from "../middleware/auth";
 import { isUuid } from "../lib/validate";
-import { parseSessionInput, parseTimestamp } from "../lib/training";
+import { parseSessionInput, parseTimestamp, parseWriteVersion } from "../lib/training";
 import {
   deleteSession,
   listSessions,
@@ -69,16 +69,13 @@ router.post("/training-sessions", requireAuth, async (req, res) => {
     res.status(400).json({ error: parsed.error });
     return;
   }
-  const version: unknown = req.body.writeVersion;
-  if (
-    version !== undefined &&
-    (typeof version !== "number" || !Number.isSafeInteger(version) || version < 0)
-  ) {
-    res.status(400).json({ error: "Invalid workout write version." });
+  const version = parseWriteVersion(req.body.writeVersion);
+  if (!version.ok) {
+    res.status(400).json({ error: version.error });
     return;
   }
   try {
-    const saved = await saveSession(req.userId!, parsed.value, null, version);
+    const saved = await saveSession(req.userId!, parsed.value, null, version.value);
     res.status(saved.duplicate ? 200 : 201).json(saved);
   } catch (err) {
     if (!sendRequestError(res, err)) throw err;

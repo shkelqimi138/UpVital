@@ -4,12 +4,14 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   bestSet,
+  buildDraft,
   buildPrefill,
   detectNewPrs,
   estimateOneRepMax,
   parseBodyWeightInput,
   parseExerciseInput,
   parsePersonalRecordInput,
+  parseWriteVersion,
   parseSessionInput,
   parseTemplateInput,
   parseTimestamp,
@@ -323,5 +325,50 @@ describe("parseBodyWeightInput", () => {
     assert.equal(parseBodyWeightInput({ weightKg: 5 }, NOW).ok, false);
     assert.equal(parseBodyWeightInput({ weightKg: 500 }, NOW).ok, false);
     assert.equal(parseBodyWeightInput({ weightKg: "80" }, NOW).ok, false);
+  });
+});
+
+describe("buildDraft (Today, Log and Start)", () => {
+  const template = {
+    id: "tpl-1",
+    kind: "strength" as const,
+    name: "Push Day",
+    activity: null,
+    defaultDurationMinutes: 45,
+    exercises: [
+      { exerciseId: "bench", sets: 2, reps: 5, weightKg: 60, name: "Bench Press", category: "Chest" },
+      { exerciseId: "dip", sets: 1, reps: 8, weightKg: null, name: "Dip", category: "Chest" },
+    ],
+  };
+
+  it("keeps the plan, uses your last weights and labels each exercise", () => {
+    const draft = buildDraft(template, new Map([["bench", [{ reps: 5, weightKg: 70 }]]]));
+    assert.equal(draft.templateId, "tpl-1");
+    assert.equal(draft.durationSeconds, 2700);
+    assert.deepEqual(
+      draft.exercises.map((e) => [e.name, e.category, e.sets.map((x) => x.weightKg)]),
+      [
+        ["Bench Press", "Chest", [70, 70]],
+        ["Dip", "Chest", [null]],
+      ],
+    );
+  });
+
+  it("has no duration when the template has no usual length", () => {
+    assert.equal(buildDraft({ ...template, defaultDurationMinutes: null }, new Map()).durationSeconds, null);
+  });
+});
+
+describe("parseWriteVersion", () => {
+  it("accepts a missing version or a whole number from 0", () => {
+    assert.deepEqual(parseWriteVersion(undefined), { ok: true, value: undefined });
+    assert.deepEqual(parseWriteVersion(0), { ok: true, value: 0 });
+    assert.deepEqual(parseWriteVersion(7), { ok: true, value: 7 });
+  });
+
+  it("rejects anything else", () => {
+    for (const bad of [-1, 1.5, "1", null, Number.MAX_SAFE_INTEGER + 1, Number.NaN]) {
+      assert.equal(parseWriteVersion(bad).ok, false, String(bad));
+    }
   });
 });
