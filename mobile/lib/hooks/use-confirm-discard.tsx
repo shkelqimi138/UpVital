@@ -6,6 +6,8 @@
 // native dismissal (usePreventRemove), so the screen instead gets our own back button (which asks
 // first) and swipe-back turned off while there are unsaved changes. Put `screenOptions` on the
 // screen's <Stack.Screen>, and call `leave()` (not router.back()) after a successful save.
+// `fallback` is where Back goes when there's nothing to go back to (the screen was opened
+// directly by an upvital:// link) — the replaced native button would have been hidden then.
 import { useRouter } from "expo-router";
 import { useCallback, useMemo, useRef } from "react";
 import { Alert, Keyboard, Pressable, StyleSheet } from "react-native";
@@ -27,15 +29,18 @@ function BackButton({ onPress }: { onPress: () => void }) {
   );
 }
 
-export function useConfirmDiscard(dirty: boolean) {
+type Destination = Parameters<ReturnType<typeof useRouter>["replace"]>[0];
+
+export function useConfirmDiscard(dirty: boolean, fallback: Destination) {
   const router = useRouter();
   const leavingRef = useRef(false);
 
   const leave = useCallback(() => {
     if (leavingRef.current) return;
     leavingRef.current = true;
-    router.back();
-  }, [router]);
+    if (router.canGoBack()) router.back();
+    else router.replace(fallback);
+  }, [router, fallback]);
 
   const requestLeave = useCallback(() => {
     Keyboard.dismiss();

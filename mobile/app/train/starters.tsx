@@ -2,7 +2,7 @@
 // Adding one copies it into your templates and opens it, so you can rename it, give it a day
 // and adjust the exercises.
 import { useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { FormMessage, Hint, ProfilePage } from "../../components/profile/form";
 import { Card } from "../../components/ui/Card";
@@ -10,7 +10,14 @@ import { LoadError } from "../../components/ui/LoadError";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useAnnouncedState, useScreenActiveRef } from "../../lib/hooks/announce";
 import { friendlyMessage } from "../../lib/api/client";
-import { copyTemplate, getTemplates, type Template } from "../../lib/api/templates";
+import {
+  copyTemplate,
+  currentTemplateIds,
+  findSavedTemplate,
+  getTemplates,
+  mayHaveSaved,
+  type Template,
+} from "../../lib/api/templates";
 import { brand, spacing, typography, useTheme } from "../../lib/theme";
 import { templateSummary } from "../../lib/train/template-form";
 
@@ -22,6 +29,13 @@ export default function StartersScreen() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [adding, setAdding] = useState<string | null>(null);
   const [error, setError] = useAnnouncedState(screenActive);
+  // Set synchronously, so a quick double tap can't start a second copy before `adding` renders.
+  const busyRef = useRef(false);
+  // A copy that failed in a way that may still have saved it (timeout, dropped connection, 5xx):
+  // which starter, and your template ids from before it. Adding that starter again first looks
+  // for the copy, so a retry doesn't make a second one.
+  const knownIdsRef = useRef<Set<string> | null>(null);
+  const uncertainRef = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     setLoadFailed(false);
@@ -37,15 +51,30 @@ export default function StartersScreen() {
   }, [load]);
 
   async function add(starter: Template) {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setError(null);
     setAdding(starter.id);
     try {
-      const id = await copyTemplate(starter.id);
+      let id: string | null = null;
+      if (uncertainRef.current === starter.id && knownIdsRef.current) {
+        // A copy keeps the starter's name. Throws if the list can't be read (still unknown).
+        id = await findSavedTemplate(starter.name, knownIdsRef.current);
+      }
+      if (!id) {
+        // Fresh ids for a new attempt; a retry keeps the ids from before its first try.
+        if (uncertainRef.current !== starter.id) knownIdsRef.current = await currentTemplateIds();
+        uncertainRef.current = starter.id;
+        id = await copyTemplate(starter.id);
+      }
+      uncertainRef.current = null;
       // Replace, so Back from the editor returns to Train rather than to this list.
       router.replace({ pathname: "/train/template/[id]", params: { id } });
     } catch (err) {
+      if (!mayHaveSaved(err)) uncertainRef.current = null;
       setError(friendlyMessage(err));
       setAdding(null);
+      busyRef.current = false;
     }
   }
 

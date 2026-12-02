@@ -68,6 +68,20 @@ describe("template form", () => {
     assert.equal(out.value.exercises[1].weightKg, null);
     assert.deepEqual(out.value.weekdays, [1]);
   });
+  it("sends the description back unchanged, so saving doesn't clear it", () => {
+    const copied = { ...template, description: "Bench, chest work, triceps" };
+    const out = templateInputFromForm(formFromTemplate(copied, "kg"), "kg");
+    assert.ok(out.ok);
+    assert.equal(out.value.description, "Bench, chest work, triceps");
+    const timed = { ...copied, kind: "timed" as const, exercises: [], defaultDurationMinutes: 60 };
+    const outTimed = templateInputFromForm(formFromTemplate(timed, "kg"), "kg");
+    assert.ok(outTimed.ok);
+    assert.equal(outTimed.value.description, "Bench, chest work, triceps");
+    assert.equal(
+      templateInputFromForm({ ...emptyTemplateForm(), name: "Run", kind: "timed" }, "kg").ok,
+      true,
+    );
+  });
   it("converts a changed weight from the user's unit and accepts a decimal comma", () => {
     const form = formFromTemplate(template, "kg");
     form.exercises[0].weight = "62,5";

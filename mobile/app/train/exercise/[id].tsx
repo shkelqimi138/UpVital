@@ -80,7 +80,8 @@ export default function ExerciseScreen() {
   const update = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
   const editable = isNew || exercise?.custom === true;
   const dirty = editable && JSON.stringify(form) !== JSON.stringify(baseline);
-  const { leave, screenOptions } = useConfirmDiscard(dirty && !saving && !removing);
+  // Stays on while a save runs: leaving then would lose the edits if that save fails.
+  const { leave, screenOptions } = useConfirmDiscard(dirty, "/(tabs)/train");
 
   async function handleSave() {
     Keyboard.dismiss();
@@ -194,9 +195,14 @@ export default function ExerciseScreen() {
           {CUSTOM_CATEGORIES.map((c) => (
             <Chip key={c} label={c} selected={form.category === c} onPress={() => update({ category: c })} />
           ))}
-          {/* Keep a category that isn't in the standard list (e.g. "Olympic") selectable. */}
-          {form.category && !CUSTOM_CATEGORIES.includes(form.category) && (
-            <Chip label={form.category} selected onPress={() => {}} />
+          {/* Keep the exercise's own category selectable when it isn't in the standard list (e.g.
+              "Olympic"), even after another one is tapped. */}
+          {baseline.category && !CUSTOM_CATEGORIES.includes(baseline.category) && (
+            <Chip
+              label={baseline.category}
+              selected={form.category === baseline.category}
+              onPress={() => update({ category: baseline.category })}
+            />
           )}
         </View>
       </FormCard>

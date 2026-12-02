@@ -19,13 +19,16 @@ import { LoadError } from "../../../components/ui/LoadError";
 import { SegmentedControl } from "../../../components/ui/SegmentedControl";
 import { Skeleton } from "../../../components/ui/Skeleton";
 import { useAnnouncedState, useScreenActiveRef } from "../../../lib/hooks/announce";
-import { ApiError, friendlyMessage } from "../../../lib/api/client";
+import { friendlyMessage } from "../../../lib/api/client";
 import { useConfirmDiscard } from "../../../lib/hooks/use-confirm-discard";
 import type { Exercise } from "../../../lib/api/exercises";
 import {
   createTemplate,
+  currentTemplateIds,
   deleteTemplate,
+  findSavedTemplate,
   getTemplates,
+  mayHaveSaved,
   updateTemplate,
   type SessionKind,
 } from "../../../lib/api/templates";
@@ -68,24 +71,26 @@ export default function TemplateEditorScreen() {
   // The unit the form's weights are currently shown in (see the unit effect below).
   const unitRef = useRef(unit);
   // Guarding against a duplicate when a "create" fails in a way that may still have saved it
-  // (timeout, dropped connection, 5xx): the ids that existed when this screen opened, and whether
-  // the last create's outcome is unknown. The next Save looks for that template before creating.
+  // (timeout, dropped connection, 5xx): your template ids from just before the first create (read
+  // fresh), and whether the last create's outcome is unknown. The next Save looks for that
+  // template before creating another.
   const knownIdsRef = useRef<Set<string> | null>(null);
   /** Name sent with a create whose outcome is unknown (null = none pending). */
   const uncertainNameRef = useRef<string | null>(null);
   const createdIdRef = useRef<string | null>(null);
 
   const dirty = form !== null && baseline !== null && isFormDirty(form, baseline);
-  const { leave, screenOptions } = useConfirmDiscard(dirty && !saving && !deleting);
+  // Stays on while a save runs: leaving then would lose the edits if that save fails. leave()
+  // after a successful save or delete doesn't ask.
+  const { leave, screenOptions } = useConfirmDiscard(dirty, "/(tabs)/train");
 
   // Loads once per template. Not keyed on the unit: a unit change converts the open form in place
   // (below) instead of reloading it over the user's edits.
   const load = useCallback(async () => {
+    if (isNew) return;
     setLoadFailed(false);
     try {
       const { mine } = await getTemplates();
-      knownIdsRef.current = new Set(mine.map((t) => t.id));
-      if (isNew) return;
       const template = mine.find((t) => t.id === id);
       if (!template) {
         setNotFound(true);
@@ -95,7 +100,7 @@ export default function TemplateEditorScreen() {
       setForm(loaded);
       setBaseline(loaded);
     } catch {
-      if (!isNew) setLoadFailed(true);
+      setLoadFailed(true);
     }
   }, [id, isNew]);
 
@@ -122,18 +127,6 @@ export default function TemplateEditorScreen() {
     setForm((f) => (f ? { ...f, exercises: [...f.exercises, rowForExercise(exercise)] } : f));
   }
 
-  /** The template a create that "failed" may have saved anyway: new since this screen opened,
-   *  with the same name. Null when there isn't one (or the list can't be read). */
-  async function findUncertainCreate(name: string): Promise<string | null> {
-    try {
-      const { mine } = await getTemplates();
-      const known = knownIdsRef.current;
-      return mine.find((t) => t.name === name && known !== null && !known.has(t.id))?.id ?? null;
-    } catch {
-      return null;
-    }
-  }
-
   async function handleSave() {
     if (!form) return;
     // Close the keyboard before leaving: a field that's still focused when the screen pops can
@@ -148,13 +141,18 @@ export default function TemplateEditorScreen() {
     setSaving(true);
     try {
       let targetId = isNew ? createdIdRef.current : id;
-      if (isNew && !targetId && uncertainNameRef.current !== null) {
-        // Look for it under the name that attempt used, even if the name was edited since.
-        targetId = createdIdRef.current = await findUncertainCreate(uncertainNameRef.current);
+      if (isNew && !targetId && uncertainNameRef.current !== null && knownIdsRef.current) {
+        // Did that earlier create save after all? Look under the name it used, even if the name
+        // was edited since. If the list can't be read this throws, and it stays unknown.
+        targetId = createdIdRef.current = await findSavedTemplate(
+          uncertainNameRef.current,
+          knownIdsRef.current,
+        );
       }
       if (targetId) {
         await updateTemplate(targetId, result.value);
       } else {
+        if (!knownIdsRef.current) knownIdsRef.current = await currentTemplateIds();
         uncertainNameRef.current = result.value.name;
         createdIdRef.current = await createTemplate(result.value);
         uncertainNameRef.current = null;
@@ -163,9 +161,7 @@ export default function TemplateEditorScreen() {
     } catch (err) {
       // A create that timed out or lost its connection may still have been saved on the server
       // (uncertainNameRef stays set). A clear rejection (4xx) means it wasn't, so forget it.
-      if (err instanceof ApiError && (err.kind === "client" || err.kind === "auth")) {
-        uncertainNameRef.current = null;
-      }
+      if (!mayHaveSaved(err)) uncertainNameRef.current = null;
       setError(friendlyMessage(err));
       setSaving(false);
     }

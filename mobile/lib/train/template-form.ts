@@ -37,6 +37,9 @@ export type TemplateForm = {
   activity: string;
   /** Default length for a timed template, in minutes ("" = ask when logging). */
   minutes: string;
+  /** Not edited here, but sent back unchanged — the server would otherwise clear it (a copied
+   *  starter's "Bench, chest work, triceps"). */
+  description: string | null;
   weekdays: number[];
   exercises: ExerciseRow[];
 };
@@ -48,7 +51,15 @@ export function newRowKey(): string {
 }
 
 export function emptyTemplateForm(): TemplateForm {
-  return { name: "", kind: "strength", activity: "", minutes: "", weekdays: [], exercises: [] };
+  return {
+    name: "",
+    kind: "strength",
+    activity: "",
+    minutes: "",
+    description: null,
+    weekdays: [],
+    exercises: [],
+  };
 }
 
 export function rowForExercise(
@@ -74,6 +85,7 @@ export function formFromTemplate(template: Template, unit: WeightUnit): Template
     kind: template.kind,
     activity: template.activity ?? "",
     minutes: template.defaultDurationMinutes ? String(template.defaultDurationMinutes) : "",
+    description: template.description,
     weekdays: [...template.weekdays],
     exercises: template.exercises.map((e) => {
       const shown = e.weightKg === null ? "" : String(toDisplayWeight(e.weightKg, unit));
@@ -133,6 +145,7 @@ export function templateInputFromForm(form: TemplateForm, unit: WeightUnit): For
         name,
         kind: "timed",
         activity: activity || null,
+        description: form.description,
         defaultDurationMinutes: minutes,
         weekdays: form.weekdays,
         exercises: [],
@@ -175,6 +188,7 @@ export function templateInputFromForm(form: TemplateForm, unit: WeightUnit): For
       name,
       kind: "strength",
       activity: activity || null,
+      description: form.description,
       defaultDurationMinutes: null,
       weekdays: form.weekdays,
       exercises,

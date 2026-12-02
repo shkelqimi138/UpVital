@@ -1,7 +1,7 @@
 // Exercise picker: a page sheet to search the library and pick an exercise for a template (and,
 // in later screens, a session). If the exercise isn't there, it can be created on the spot as a
 // custom exercise — pick its category, and it's added to the library and picked in one go.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Keyboard,
@@ -43,6 +43,8 @@ export function ExercisePicker({
   const [category, setCategory] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  // Set synchronously, so a quick double tap on a category can't send two creates.
+  const creatingRef = useRef(false);
 
   const load = useCallback(async () => {
     setLoadFailed(false);
@@ -87,6 +89,8 @@ export function ExercisePicker({
   }
 
   async function createAndPick(newCategory: string) {
+    if (creatingRef.current) return;
+    creatingRef.current = true;
     setCreating(true);
     setCreateError(null);
     try {
@@ -94,7 +98,11 @@ export function ExercisePicker({
       pick(created);
     } catch (err) {
       setCreateError(friendlyMessage(err));
+      // It may exist after all — e.g. an earlier try timed out but saved, so this one hit "you
+      // already have one with that name". Reload, so it shows in the list and can be picked.
+      void load();
     } finally {
+      creatingRef.current = false;
       setCreating(false);
     }
   }
