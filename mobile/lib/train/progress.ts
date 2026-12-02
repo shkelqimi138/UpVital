@@ -39,9 +39,11 @@ export function pointsInRange(points: ProgressPoint[], range: ProgressRange, tod
   return start === null ? points : points.filter((p) => p.date >= start);
 }
 
-/** One chart day. `e1rm` is the day's best logged set (joined by the line); `byHand` is the day's
+export const DAY_MS = 86_400_000;
+
+/** One chart day, placed by its calendar-day number. `e1rm` is the day's best logged set; `byHand` is the day's
  *  best PR entered by hand (a ring, not joined, so a 1-rep test doesn't read as a dip). */
-export type ChartPoint = { index: number; date: string; e1rm: number | null; byHand: number | null };
+export type ChartPoint = { day: number; date: string; e1rm: number | null; byHand: number | null };
 
 /** One point per day, in display units, for the chart. */
 export function chartPoints(points: ProgressPoint[], unit: WeightUnit): ChartPoint[] {
@@ -56,7 +58,12 @@ export function chartPoints(points: ProgressPoint[], unit: WeightUnit): ChartPoi
   const shown = (kg: number | null) => (kg === null ? null : toDisplayWeight(kg, unit));
   return [...days.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([date, d], index) => ({ index, date, e1rm: shown(d.logged), byHand: shown(d.byHand) }));
+    .map(([date, d]) => ({
+      day: Date.parse(`${date}T00:00:00Z`) / DAY_MS,
+      date,
+      e1rm: shown(d.logged),
+      byHand: shown(d.byHand),
+    }));
 }
 
 /** The day's best value, logged or by hand. */
@@ -90,6 +97,34 @@ export function emptyPrForm(today: string): PrForm {
 }
 
 export type PrFormResult = { ok: true; value: PersonalRecordInput } | { ok: false; error: string };
+
+export type PersonalRecordAttempt = {
+  userId: string;
+  input: PersonalRecordInput;
+  clientId: string;
+  writeVersion?: number;
+};
+
+/** An unchanged retry must use both the original id and the write version from before its first POST. */
+export function preparePersonalRecordAttempt(
+  previous: PersonalRecordAttempt | null,
+  userId: string,
+  input: PersonalRecordInput,
+  newId: () => string,
+): PersonalRecordAttempt {
+  const saved = previous?.input;
+  if (
+    previous?.userId === userId &&
+    saved?.exerciseId === input.exerciseId &&
+    saved.weightKg === input.weightKg &&
+    saved.reps === input.reps &&
+    saved.achievedOn === input.achievedOn &&
+    saved.notes === input.notes
+  ) {
+    return previous;
+  }
+  return { userId, input, clientId: newId() };
+}
 
 /** Validates the "Add PR" form the way the server will, with messages in the user's unit. */
 export function prInputFromForm(

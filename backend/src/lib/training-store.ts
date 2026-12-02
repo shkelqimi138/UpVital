@@ -9,6 +9,7 @@ import {
   detectNewPrs,
   type LastSet,
   type NewPr,
+  type PersonalRecordInput,
   type SessionExerciseInput,
   type SessionInput,
   type TemplateInput,
@@ -56,6 +57,13 @@ export class RequestError extends Error {
 
 /** A save prepared before "Delete my data": the app drops it instead of showing an error. */
 export const WORKOUT_DATA_DELETED = "workout_data_deleted";
+
+/** Call with the user's workout write lock held, so a wipe cannot race this check. */
+async function assertWorkoutWriteVersion(db: Db, userId: string, expectedVersion?: number): Promise<void> {
+  if (expectedVersion !== undefined && (await workoutWriteVersion(db, userId)) !== expectedVersion) {
+    throw new RequestError(409, "Workout data was deleted.", WORKOUT_DATA_DELETED);
+  }
+}
 
 // ---------------------------------------------------------------------------------------------
 // Exercises
@@ -400,9 +408,7 @@ export async function saveSession(
 ): Promise<SaveResult> {
   return inTransaction(async (client) => {
     await lockWorkoutWrites(client, userId);
-    if (expectedVersion !== undefined && (await workoutWriteVersion(client, userId)) !== expectedVersion) {
-      throw new RequestError(409, "Workout data was deleted.", WORKOUT_DATA_DELETED);
-    }
+    await assertWorkoutWriteVersion(client, userId, expectedVersion);
     // Archived exercises stay usable only where they already were (see assertExercisesUsable).
     const allowArchived = new Set<string>();
     if (existingId !== null) {
@@ -749,6 +755,60 @@ export async function bestByExercise(
       },
     ]),
   );
+}
+
+/** Save once per attempt, even if the reply was lost or the exercise was archived after the save. */
+export async function savePersonalRecord(userId: string, input: PersonalRecordInput) {
+  return inTransaction(async (client) => {
+    await lockWorkoutWrites(client, userId);
+    await assertWorkoutWriteVersion(client, userId, input.writeVersion);
+    if (input.clientId !== null) {
+      const existing = await client.query<{ id: string }>(
+        `select id from personal_records where user_id = $1 and client_id = $2`,
+        [userId, input.clientId],
+      );
+      if (existing.rows[0]) return { id: existing.rows[0].id, duplicate: true };
+    }
+
+    await assertExercisesUsable(client, userId, [input.exerciseId]);
+    const result = await client.query<{ id: string }>(
+      `insert into personal_records (user_id, exercise_id, weight_kg, reps, achieved_on, notes, client_id)
+       values ($1, $2, $3, $4, $5, $6, $7) returning id`,
+      [userId, input.exerciseId, input.weightKg, input.reps, input.achievedOn, input.notes, input.clientId],
+    );
+    return { id: result.rows[0].id, duplicate: false };
+  });
+}
+
+export type ManualRecordCursor = { achievedOn: string; id: string };
+
+/** Manual entries have their own pages, independent of the capped workout chart. */
+export async function listManualRecords(
+  userId: string,
+  exerciseId: string,
+  before: ManualRecordCursor | null,
+) {
+  const limit = 30;
+  const result = await pool.query<
+    ManualRecordCursor & {
+      weightKg: number;
+      reps: number;
+      estimatedOneRepMax: number;
+      notes: string | null;
+    }
+  >(
+    `select id, achieved_on as "achievedOn", weight_kg::float as "weightKg", reps, notes,
+            ${E1RM_SQL("weight_kg", "reps")}::float as "estimatedOneRepMax"
+     from personal_records
+     where user_id = $1 and exercise_id = $2
+       and ($3::date is null or (achieved_on, id) < ($3::date, $4::uuid))
+     order by achieved_on desc, id desc limit $5`,
+    [userId, exerciseId, before?.achievedOn ?? null, before?.id ?? null, limit + 1],
+  );
+  const entries = result.rows.slice(0, limit);
+  const last = entries.at(-1);
+  const next = result.rows.length > limit && last ? { achievedOn: last.achievedOn, id: last.id } : null;
+  return { entries, next };
 }
 
 /** Chart points for one exercise, oldest first: per session, its best estimated 1RM and top

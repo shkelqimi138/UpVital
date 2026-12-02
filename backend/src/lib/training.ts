@@ -63,6 +63,8 @@ export interface PersonalRecordInput {
   reps: number;
   achievedOn: string;
   notes: string | null;
+  clientId: string | null;
+  writeVersion?: number;
 }
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -391,9 +393,24 @@ export function parsePersonalRecordInput(body: unknown, now: Date = new Date()):
   }
   const notes = optionalText(body.notes, LIMITS.prNotes);
   if (notes === undefined) return fail(`notes must be text (max ${LIMITS.prNotes} characters).`);
+  const version = parseWriteVersion(body.writeVersion);
+  if (!version.ok) return version;
+  const clientId = body.clientId;
+  if (clientId !== undefined && !isUuid(clientId)) return fail("clientId must be a UUID.");
+  if ((clientId === undefined) !== (version.value === undefined)) {
+    return fail("clientId and writeVersion must be sent together.");
+  }
   return {
     ok: true,
-    value: { exerciseId: body.exerciseId.toLowerCase(), weightKg, reps, achievedOn: body.achievedOn, notes },
+    value: {
+      exerciseId: body.exerciseId.toLowerCase(),
+      weightKg,
+      reps,
+      achievedOn: body.achievedOn,
+      notes,
+      clientId: clientId?.toLowerCase() ?? null,
+      writeVersion: version.value,
+    },
   };
 }
 

@@ -291,6 +291,23 @@ describe("parsePersonalRecordInput", () => {
     const r = parsePersonalRecordInput({ exerciseId: EX_A, weightKg: 100, achievedOn: "2026-11-01" }, NOW);
     assert.ok(r.ok);
     assert.equal(r.value.reps, 1);
+    assert.equal(r.value.clientId, null);
+    assert.equal(r.value.writeVersion, undefined);
+  });
+  it("requires a valid id and data version together for a retryable PR save", () => {
+    const record = { exerciseId: EX_A, weightKg: 100, achievedOn: "2026-11-01" };
+    const r = parsePersonalRecordInput({ ...record, clientId: EX_B, writeVersion: 0 }, NOW);
+    assert.ok(r.ok);
+    assert.equal(r.value.clientId, EX_B);
+    assert.equal(r.value.writeVersion, 0);
+    for (const retry of [
+      { clientId: EX_B },
+      { writeVersion: 0 },
+      { clientId: "not-a-uuid", writeVersion: 0 },
+      { clientId: EX_B, writeVersion: -1 },
+    ]) {
+      assert.equal(parsePersonalRecordInput({ ...record, ...retry }, NOW).ok, false);
+    }
   });
   it("rejects a day that doesn't exist instead of letting Postgres 500", () => {
     assert.equal(

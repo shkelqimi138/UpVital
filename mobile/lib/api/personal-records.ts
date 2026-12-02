@@ -37,6 +37,17 @@ export type PersonalRecordInput = {
   notes: string | null;
 };
 
+export type ManualRecordCursor = { achievedOn: string; id: string };
+
+export type ManualRecord = ManualRecordCursor & {
+  weightKg: number;
+  reps: number;
+  estimatedOneRepMax: number;
+  notes: string | null;
+};
+
+export type ManualRecordPage = { entries: ManualRecord[]; next: ManualRecordCursor | null };
+
 export async function getPersonalRecords(): Promise<PersonalRecord[]> {
   const body = await apiGet<{ records: PersonalRecord[] }>("/personal-records");
   return body.records;
@@ -48,8 +59,16 @@ export async function getExerciseProgress(exerciseId: string): Promise<ProgressP
   return body.points;
 }
 
-export async function addPersonalRecord(input: PersonalRecordInput): Promise<string> {
-  const body = await apiSend<{ id: string }>("POST", "/personal-records", input);
+export function getManualRecords(exerciseId: string, before: ManualRecordCursor | null = null) {
+  const query = before ? `?before=${before.achievedOn}&beforeId=${before.id}` : "";
+  return apiGet<ManualRecordPage>(`/personal-records/${exerciseId}/manual${query}`);
+}
+
+export async function addPersonalRecord(
+  input: PersonalRecordInput & { clientId: string; writeVersion: number },
+  userId: string,
+): Promise<string> {
+  const body = await apiSend<{ id: string }>("POST", "/personal-records", input, { userId });
   return body.id;
 }
 

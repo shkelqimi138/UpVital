@@ -70,6 +70,7 @@ export default function TrainScreen() {
   // fetches that many again, so older pages you opened don't vanish when you come back.
   const shownRef = useRef(PAGE);
   const historyRequest = useRef(0);
+  const libraryRequest = useRef(0);
   // Each list loads on its own, so one failing request doesn't hide the other sections.
   const [templatesError, setTemplatesError] = useState<string | null>(null);
   const [exercisesError, setExercisesError] = useState<string | null>(null);
@@ -105,25 +106,26 @@ export default function TrainScreen() {
   const showLive = live && !outbox?.canReplaceDraft(live.clientId);
 
   const loadLibrary = useCallback(async () => {
-    const [t, e, r] = await Promise.allSettled([getTemplates(), getExercises(), getPersonalRecords()]);
-    if (r.status === "fulfilled") {
-      setRecords(r.value);
-      setRecordsError(null);
-    } else {
-      setRecordsError(friendlyMessage(r.reason));
+    const request = ++libraryRequest.current;
+    async function loadList<T>(
+      pending: Promise<T>,
+      show: (value: T) => void,
+      showError: (message: string | null) => void,
+    ) {
+      try {
+        const result = await pending;
+        if (request !== libraryRequest.current) return;
+        show(result);
+        showError(null);
+      } catch (err) {
+        if (request === libraryRequest.current) showError(friendlyMessage(err));
+      }
     }
-    if (t.status === "fulfilled") {
-      setTemplates(t.value.mine);
-      setTemplatesError(null);
-    } else {
-      setTemplatesError(friendlyMessage(t.reason));
-    }
-    if (e.status === "fulfilled") {
-      setExercises(e.value);
-      setExercisesError(null);
-    } else {
-      setExercisesError(friendlyMessage(e.reason));
-    }
+    await Promise.all([
+      loadList(getTemplates(), (result) => setTemplates(result.mine), setTemplatesError),
+      loadList(getExercises(), setExercises, setExercisesError),
+      loadList(getPersonalRecords(), setRecords, setRecordsError),
+    ]);
   }, []);
 
   // Reload when returning from an editor and when a workout reaches the server while we're here.
