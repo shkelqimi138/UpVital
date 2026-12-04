@@ -343,6 +343,17 @@ describe("parseBodyWeightInput", () => {
     assert.equal(parseBodyWeightInput({ weightKg: 500 }, NOW).ok, false);
     assert.equal(parseBodyWeightInput({ weightKg: "80" }, NOW).ok, false);
   });
+  it("takes an optional clientId (a UUID, lower-cased) so a retried save isn't logged twice", () => {
+    const id = "6F9619FF-8B86-4D11-B42D-00C04FC964FF";
+    const r = parseBodyWeightInput({ weightKg: 80, clientId: id }, NOW);
+    assert.ok(r.ok);
+    assert.equal(r.value.clientId, id.toLowerCase());
+    const none = parseBodyWeightInput({ weightKg: 80 }, NOW);
+    assert.ok(none.ok);
+    assert.equal(none.value.clientId, null);
+    assert.equal(parseBodyWeightInput({ weightKg: 80, clientId: "not-a-uuid" }, NOW).ok, false);
+    assert.equal(parseBodyWeightInput({ weightKg: 80, clientId: null }, NOW).ok, false);
+  });
 });
 
 describe("buildDraft (Today, Log and Start)", () => {

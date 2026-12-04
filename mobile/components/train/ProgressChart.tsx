@@ -1,11 +1,15 @@
-// The estimated 1-rep max line chart on the exercise screen (Train → exercise → Progress). Logged
-// workouts are joined by the line; PRs entered by hand are rings off the line.
+// The line chart for progress over time: estimated 1-rep max on the exercise screen (logged workouts
+// on the line, PRs entered by hand as rings off it) and body weight (Train → Progress → Body weight).
 import { matchFont } from "@shopify/react-native-skia";
 import { useMemo } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { CartesianChart, Line, Scatter } from "victory-native";
 import { brand, useTheme } from "../../lib/theme";
-import { DAY_MS, type ChartPoint } from "../../lib/train/progress";
+import { DAY_MS } from "../../lib/train/progress";
+
+/** One chart day, placed by its calendar-day number so gaps between days show. `line` points are
+ *  joined; `ring` points are drawn as rings, not joined. */
+export type TrendPoint = { day: number; date: string; line: number | null; ring: number | null };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -15,7 +19,7 @@ function shortDay(day: number): string {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
 
-export function ProgressChart({ data, label }: { data: ChartPoint[]; label: string }) {
+export function ProgressChart({ data, label }: { data: TrendPoint[]; label: string }) {
   const { subtleColor } = useTheme();
   const font = useMemo(
     () =>
@@ -24,18 +28,22 @@ export function ProgressChart({ data, label }: { data: ChartPoint[]; label: stri
         : matchFont({ fontFamily: Platform.OS === "ios" ? "Helvetica" : "sans-serif", fontSize: 11 }),
     [],
   );
-  const values = data.flatMap((p) => [p.e1rm, p.byHand]).filter((v): v is number => v !== null);
+  const values = data.flatMap((p) => [p.line, p.ring]).filter((v): v is number => v !== null);
   const low = Math.min(...values);
   const high = Math.max(...values);
   // Some room above and below the line, so a flat stretch doesn't sit on the edge.
   const pad = Math.max((high - low) * 0.15, 2.5);
+  // Ticks can land in the side padding, before the first day or after the last; leave those blank
+  // so the axis never names a day with no data.
+  const firstDay = Math.min(...data.map((p) => p.day));
+  const lastDay = Math.max(...data.map((p) => p.day));
 
   return (
     <View style={styles.wrap} accessible accessibilityLabel={label}>
       <CartesianChart
         data={data}
         xKey="day"
-        yKeys={["e1rm", "byHand"]}
+        yKeys={["line", "ring"]}
         padding={{ left: 4, bottom: 4, right: 12, top: 8 }}
         domain={{ y: [Math.max(0, low - pad), high + pad] }}
         domainPadding={{ left: 8, right: 8 }}
@@ -45,7 +53,7 @@ export function ProgressChart({ data, label }: { data: ChartPoint[]; label: stri
                 font,
                 tickCount: Math.min(4, data.length),
                 labelColor: subtleColor,
-                formatXLabel: shortDay,
+                formatXLabel: (day: number) => (day < firstDay || day > lastDay ? "" : shortDay(day)),
               }
             : undefined
         }
@@ -53,9 +61,9 @@ export function ProgressChart({ data, label }: { data: ChartPoint[]; label: stri
       >
         {({ points }) => (
           <>
-            <Line points={points.e1rm} color={brand.green} strokeWidth={2} connectMissingData />
-            <Scatter points={points.e1rm} radius={3} color={brand.green} />
-            <Scatter points={points.byHand} radius={4} color={brand.green} style="stroke" strokeWidth={2} />
+            <Line points={points.line} color={brand.green} strokeWidth={2} connectMissingData />
+            <Scatter points={points.line} radius={3} color={brand.green} />
+            <Scatter points={points.ring} radius={4} color={brand.green} style="stroke" strokeWidth={2} />
           </>
         )}
       </CartesianChart>
