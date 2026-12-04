@@ -142,6 +142,24 @@ const ACCEPTED = [
       "it is bundled into the app. The fix is only in 14.0.6+, a major these Expo packages (^13) " +
       "don't accept.",
   },
+  {
+    url: "https://github.com/advisories/GHSA-c6wh-w8c3-cv3g",
+    package: "glob",
+    version: "13.0.7",
+    onlyRequiredBy: [
+      "@expo/cli",
+      "@expo/config",
+      "@expo/config-plugins",
+      "@expo/fingerprint",
+      "@expo/metro-config",
+    ],
+    reviewBy: "2027-03-01",
+    note:
+      "An absolute `ignore` pattern is skipped when the `root`/`cwd` path contains braces. Only the " +
+      "Expo CLI/config/Metro config/fingerprint use it, on the project folder, whose path (here and " +
+      "in CI) has no braces, and none of it is bundled into the app. The fix is only in 14.0.6+, a " +
+      "major these Expo packages (^13) don't accept.",
+  },
 ];
 
 // `npm audit` exits non-zero when it finds anything, so capture rather than throw.
