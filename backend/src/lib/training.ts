@@ -414,11 +414,12 @@ export function parsePersonalRecordInput(body: unknown, now: Date = new Date()):
   };
 }
 
-/** Validates a POST /weight body (body weight entered by hand). */
+/** Validates a POST /weight body (body weight entered by hand). `clientId` is optional: the app's id
+ *  for this save, so a retry of it returns the first entry instead of adding a copy. */
 export function parseBodyWeightInput(
   body: unknown,
   now: Date = new Date(),
-): Parsed<{ weightKg: number; date: string }> {
+): Parsed<{ weightKg: number; date: string; clientId: string | null }> {
   if (!isPlainObject(body)) return fail("Expected a JSON object.");
   const w = body.weightKg;
   if (
@@ -431,7 +432,12 @@ export function parseBodyWeightInput(
   }
   const date = body.date === undefined ? now.toISOString() : parseTimestamp(body.date, now);
   if (!date) return fail("date must be an ISO date-time, not in the future.");
-  return { ok: true, value: { weightKg: Math.round(w * 100) / 100, date } };
+  const clientId = body.clientId;
+  if (clientId !== undefined && !isUuid(clientId)) return fail("clientId must be a UUID.");
+  return {
+    ok: true,
+    value: { weightKg: Math.round(w * 100) / 100, date, clientId: clientId?.toLowerCase() ?? null },
+  };
 }
 
 /**

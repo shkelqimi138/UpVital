@@ -1,5 +1,7 @@
-// Profile → Personal info: display name, birthdate (for biological age), latest weight (read-only,
-// it comes from Apple Health) and height — weight and height in the user's chosen units.
+// Profile → Personal info: display name, birthdate (for biological age), latest weight (read-only
+// here; logged on Train → Progress → Body weight or synced from Apple Health) and height — weight and
+// height in the user's chosen units.
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
@@ -9,6 +11,7 @@ import {
   PrimaryButton,
   ProfilePage,
   ReadOnlyRow,
+  TextButton,
 } from "../../components/profile/form";
 import { LoadError } from "../../components/ui/LoadError";
 import { useAnnouncedState, useScreenActiveRef } from "../../lib/hooks/announce";
@@ -31,6 +34,7 @@ function typedHeightCm(unit: "cm" | "ftin", cm: string, feet: string, inches: st
 }
 
 export default function PersonalInfoScreen() {
+  const router = useRouter();
   const { weight: weightUnit, height: heightUnit } = usePreferences();
   // Form messages are spoken to VoiceOver while this screen is on display.
   const screenActive = useScreenActiveRef();
@@ -73,10 +77,23 @@ export default function PersonalInfoScreen() {
 
   useEffect(() => {
     void load();
-    getWeightEntries()
-      .then((entries) => setLatestWeight(entries[0] ?? null))
-      .catch(() => {});
   }, [load]);
+
+  // On focus, so a weight logged on the body-weight screen shows when you come back. A reply that
+  // lands after you've left is dropped, so a slow older one can't replace a newer one.
+  useFocusEffect(
+    useCallback(() => {
+      let current = true;
+      getWeightEntries()
+        .then((entries) => {
+          if (current) setLatestWeight(entries[0] ?? null);
+        })
+        .catch(() => {});
+      return () => {
+        current = false;
+      };
+    }, []),
+  );
 
   async function handleSave() {
     setError(null);
@@ -142,6 +159,7 @@ export default function PersonalInfoScreen() {
           onChangeText={setBirthdateInput}
         />
         <ReadOnlyRow label="Weight (latest logged)" value={weightDisplay} />
+        <TextButton label="Log or see your weight" onPress={() => router.push("/train/weight")} />
         {heightUnit === "cm" ? (
           <Field
             label="Height (cm)"

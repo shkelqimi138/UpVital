@@ -14,6 +14,7 @@ import { LoadError } from "../../components/ui/LoadError";
 import { OfflineBanner } from "../../components/ui/OfflineBanner";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { SettingsGroup, SettingsRow } from "../../components/ui/SettingsGroup";
+import { BodyWeightCard } from "../../components/train/BodyWeightCard";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { friendlyMessage } from "../../lib/api/client";
 import { getExercises, type Exercise } from "../../lib/api/exercises";
@@ -76,6 +77,8 @@ export default function TrainScreen() {
   const [exercisesError, setExercisesError] = useState<string | null>(null);
   const [sessionsError, setSessionsError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // Bumped on pull to refresh, so the Body weight row reloads too.
+  const [weightRefresh, setWeightRefresh] = useState(0);
   const [live, setLive] = useState<LiveDraft | null>(null);
 
   const loadSessions = useCallback(async () => {
@@ -160,6 +163,7 @@ export default function TrainScreen() {
 
   async function handleRefresh() {
     setRefreshing(true);
+    setWeightRefresh((n) => n + 1);
     await load();
     setRefreshing(false);
   }
@@ -220,6 +224,9 @@ export default function TrainScreen() {
             {actions.actionError}
           </Text>
         )}
+
+        {/* Above the records, so it shows (and opens) even when they fail to load. */}
+        {section === "progress" && <BodyWeightCard unit={unit} refreshKey={weightRefresh} />}
 
         {/* A refresh that failed while older data is on screen: say so instead of failing silently. */}
         {error && data !== null && (

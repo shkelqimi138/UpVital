@@ -65,6 +65,11 @@ export function ExerciseProgress({ exerciseId, canAdd }: { exerciseId: string; c
     () => chartPoints(pointsInRange(points ?? [], range, today), unit),
     [points, range, today, unit],
   );
+  // Memoized so the chart isn't handed new data (and re-laid out) on every render.
+  const trend = useMemo(
+    () => shown.map((p) => ({ day: p.day, date: p.date, line: p.e1rm, ring: p.byHand })),
+    [shown],
+  );
   const change = progressChange(shown);
   const ends = trendEnds(shown);
   const hasRings = shown.some((p) => p.byHand !== null);
@@ -103,7 +108,7 @@ export function ExerciseProgress({ exerciseId, canAdd }: { exerciseId: string; c
               ) : (
                 <>
                   <ProgressChart
-                    data={shown}
+                    data={trend}
                     label={`Estimated 1-rep max over ${period}${ends ? `, from ${ends[0]} to ${ends[1]} ${unit}` : ""}${hasRings ? ", with PRs you entered" : ""}`}
                   />
                   {hasRings && (
