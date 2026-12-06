@@ -1,4 +1,5 @@
-import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from "react";
+// Renders the Turnstile widget for guest startup and the auth forms.
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { WebView } from "react-native-webview";
 
@@ -11,6 +12,9 @@ import { WebView } from "react-native-webview";
 // after a few minutes, so fetch a fresh one for every auth attempt.
 
 const SITEKEY = process.env.EXPO_PUBLIC_TURNSTILE_SITEKEY;
+
+/** False when no sitekey is set: the widget renders nothing and auth calls run without a token. */
+export const CAPTCHA_ENABLED = !!SITEKEY;
 
 // ⚠️ DO NOT re-add an origin whitelist / navigation guard here without device testing.
 //
@@ -73,7 +77,12 @@ export type CaptchaHandle = {
   getToken: () => Promise<string>;
 };
 
-export const Captcha = forwardRef<CaptchaHandle>(function Captcha(_props, ref) {
+type CaptchaProps = {
+  /** Called once the widget has loaded and getToken() can run (the guest start waits for it). */
+  onReady?: () => void;
+};
+
+export const Captcha = forwardRef<CaptchaHandle, CaptchaProps>(function Captcha({ onReady }, ref) {
   const webRef = useRef<WebView>(null);
   const pending = useRef<{ resolve: (t: string) => void; reject: (e: Error) => void } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -81,12 +90,16 @@ export const Captcha = forwardRef<CaptchaHandle>(function Captcha(_props, ref) {
 
   const html = useMemo(() => (SITEKEY ? buildHtml(SITEKEY) : ""), []);
 
-  function settleReject(message: string) {
+  const settleReject = useCallback((message: string) => {
     if (timer.current) clearTimeout(timer.current);
     const p = pending.current;
     pending.current = null;
     p?.reject(new Error(message));
-  }
+  }, []);
+
+  useEffect(() => {
+    return () => settleReject("Verification was interrupted. Please try again.");
+  }, [settleReject]);
 
   useImperativeHandle(ref, () => ({
     getToken() {
@@ -100,7 +113,10 @@ export const Captcha = forwardRef<CaptchaHandle>(function Captcha(_props, ref) {
           return;
         }
         pending.current = { resolve, reject };
-        timer.current = setTimeout(() => settleReject("Verification timed out. Please try again."), 30000);
+        timer.current = setTimeout(
+          () => settleReject("Verification didn't finish. Please try again."),
+          30000,
+        );
         // Ask the in-WebView widget to run. postMessage is delivered to both the
         // document and window listeners registered above.
         webRef.current?.injectJavaScript("execute(); true;");
@@ -122,6 +138,11 @@ export const Captcha = forwardRef<CaptchaHandle>(function Captcha(_props, ref) {
         domStorageEnabled
         scrollEnabled={false}
         style={styles.web}
+        onContentProcessDidTerminate={() => {
+          setReady(false);
+          settleReject("Verification was interrupted. Please try again.");
+          webRef.current?.reload();
+        }}
         onMessage={(e) => {
           let msg: any;
           try {
@@ -131,6 +152,7 @@ export const Captcha = forwardRef<CaptchaHandle>(function Captcha(_props, ref) {
           }
           if (msg.type === "ready") {
             setReady(true);
+            onReady?.();
           } else if (msg.type === "token") {
             // Only resolve on an actual string — never hand a non-string through to the auth
             // call, which would fail confusingly further downstream.

@@ -1,14 +1,14 @@
 // API route for the computed daily scores (Recovery, Sleep, Stress, Daily, bio age)
 import { Router } from "express";
 import { pool } from "../db";
-import { requireAuth } from "../middleware/auth";
+import { requireAccount } from "../middleware/auth";
 import { isYmd } from "../lib/validate";
 
 const router = Router();
 
 // Lets you spot-check computed scores directly (e.g. via curl) without needing the
 // Stage 4 dashboard UI. ?date=YYYY-MM-DD for a single day, or ?from=&to= for a range.
-router.get("/daily-metrics", requireAuth, async (req, res) => {
+router.get("/daily-metrics", requireAccount, async (req, res) => {
   const { from, to, date } = req.query;
   const start = typeof date === "string" ? date : typeof from === "string" ? from : undefined;
   const end = typeof date === "string" ? date : typeof to === "string" ? to : undefined;

@@ -5,7 +5,7 @@ import type { PoolClient } from "pg";
 import { pool } from "../db";
 import { checkBatch, validSample, validWorkout, withoutDeviceDetails } from "../lib/health-validation";
 import { isYmd } from "../lib/validate";
-import { requireAuth } from "../middleware/auth";
+import { requireAccount } from "../middleware/auth";
 import { computeForDateRange } from "../scoring";
 
 const router = Router();
@@ -15,7 +15,7 @@ const router = Router();
 // for these paths — see INGEST_PATHS in index.ts). This limiter guards the ingest routes
 // instead, keyed by USER id rather than IP: fairer on shared networks, and it still caps a
 // runaway client. 1200/15min leaves generous headroom for the largest real backfill.
-// Applied AFTER requireAuth so req.userId is set; falls back to IP if it somehow isn't.
+// Applied AFTER requireAccount so req.userId is set; falls back to IP if it somehow isn't.
 const ingestLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 1200,
@@ -84,7 +84,7 @@ function dateRangeOf(
   return { start: min.slice(0, 10), end: max.slice(0, 10) };
 }
 
-router.post("/health-samples/bulk", requireAuth, ingestLimiter, async (req, res) => {
+router.post("/health-samples/bulk", requireAccount, ingestLimiter, async (req, res) => {
   const parsed = checkBatch(req.body?.samples, "samples", validSample);
   if ("error" in parsed) {
     res.status(400).json({ error: parsed.error });
@@ -130,7 +130,7 @@ router.post("/health-samples/bulk", requireAuth, ingestLimiter, async (req, res)
   }
 });
 
-router.post("/workouts/bulk", requireAuth, ingestLimiter, async (req, res) => {
+router.post("/workouts/bulk", requireAccount, ingestLimiter, async (req, res) => {
   const parsed = checkBatch(req.body?.workouts, "workouts", validWorkout);
   if ("error" in parsed) {
     res.status(400).json({ error: parsed.error });
@@ -182,7 +182,7 @@ router.post("/workouts/bulk", requireAuth, ingestLimiter, async (req, res) => {
 // with recompute:false, so the ~2-year import isn't recomputed 35 times chunk-by-chunk.
 const MAX_RECOMPUTE_DAYS = 800;
 
-router.post("/recompute", requireAuth, ingestLimiter, async (req, res) => {
+router.post("/recompute", requireAccount, ingestLimiter, async (req, res) => {
   const from = req.body?.from;
   const to = req.body?.to;
   if (!isYmd(from) || !isYmd(to)) {

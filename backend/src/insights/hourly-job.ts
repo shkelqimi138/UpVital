@@ -1,3 +1,4 @@
+// Generates and sends the daily AI insight for eligible accounts.
 import "dotenv/config";
 import { pool } from "../db";
 import { generateAndStoreInsight } from "./generate";
@@ -15,7 +16,9 @@ export async function runHourlyInsightsCheck(): Promise<void> {
   const now = new Date();
   // Only users who switched on AI insights & Coach: the insight is written by Anthropic.
   const profiles = await pool.query(
-    `select id, timezone, notifications_enabled, insight_hour from profiles where ai_consent`,
+    `select p.id, p.timezone, p.notifications_enabled, p.insight_hour
+     from profiles p join auth.users u on u.id = p.id
+     where p.ai_consent and u.is_anonymous is not true`,
   );
 
   for (const profile of profiles.rows) {

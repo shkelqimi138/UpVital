@@ -1,6 +1,7 @@
 // Expo Router bottom-tab layout defining the app's main tabs
 import { Tabs } from "expo-router";
 import { useEffect, useRef } from "react";
+import { useAuth } from "../../lib/auth/auth-context";
 import { AppState, Platform } from "react-native";
 import { Icon } from "../../components/ui/Icon";
 import { registerHealthBackgroundTask } from "../../lib/health/background-task";
@@ -17,14 +18,16 @@ import { brand, spacing, tabBar, typography, useTheme } from "../../lib/theme";
 export default function TabsLayout() {
   const appState = useRef(AppState.currentState);
   const { colors } = useTheme();
+  // Guests have no Apple Health connection or daily insight push (the server refuses both).
+  const { isGuest } = useAuth();
 
   useEffect(() => {
     syncDeviceTimezone().catch(() => {});
-    registerForPushNotifications().catch(() => {});
-  }, []);
+    if (!isGuest) registerForPushNotifications().catch(() => {});
+  }, [isGuest]);
 
   useEffect(() => {
-    if (Platform.OS !== "ios") return;
+    if (Platform.OS !== "ios" || isGuest) return;
 
     syncNow().catch(() => {});
     let stopObserver: (() => void) | undefined;
@@ -48,7 +51,7 @@ export default function TabsLayout() {
       subscription.remove();
       stopObserver?.();
     };
-  }, []);
+  }, [isGuest]);
 
   // Five tabs: Today / Train / Health / Coach / Profile. Train (the gym tracker) took Activity's
   // slot; Activity's content now lives in the Health tab behind its Metrics / Activity switcher.

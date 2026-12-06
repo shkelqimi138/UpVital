@@ -1,4 +1,6 @@
 // AI Coach tab screen: today's insight summary and the entry point into the coach chat.
+import { AccountGate } from "../../components/auth/AccountGate";
+import { useAuth } from "../../lib/auth/auth-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -84,6 +86,20 @@ function CoachSkeleton() {
 }
 
 export default function CoachScreen() {
+  const { isGuest } = useAuth();
+  if (isGuest) {
+    return (
+      <AccountGate
+        title="Coach"
+        icon="coach"
+        message="Your daily insight and the AI coach use your Apple Health data, so they need an account."
+      />
+    );
+  }
+  return <CoachContent />;
+}
+
+function CoachContent() {
   const { colors, textColor, subtleColor, shadows } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();

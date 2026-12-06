@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { pool } from "../db";
-import { requireAuth } from "../middleware/auth";
+import { requireAccount } from "../middleware/auth";
 import { isYmd } from "../lib/validate";
 import { getUserTimezone } from "../lib/timezone";
 
@@ -15,7 +15,7 @@ const router = Router();
 // as a dramatic swoosh, which is misleading. Cumulative activity genuinely climbs through
 // the day, so the rising shape (and the 00:00 -> Now axis) is honest.
 // /daily-score-intraday is still available for a "how your score moved" view.
-router.get("/activity-intraday", requireAuth, async (req, res) => {
+router.get("/activity-intraday", requireAccount, async (req, res) => {
   const { date } = req.query;
   if (!isYmd(date)) {
     res.status(400).json({ error: "Provide ?date=YYYY-MM-DD" });

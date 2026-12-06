@@ -1,6 +1,7 @@
 // API route for reading and updating the user's profile (GET/PATCH /profile)
 import { Router } from "express";
 import { pool } from "../db";
+import { ACCOUNT_REQUIRED, ACCOUNT_REQUIRED_MESSAGE } from "../lib/guest";
 import { requireAuth } from "../middleware/auth";
 
 const router = Router();
@@ -79,6 +80,21 @@ router.patch("/profile", requireAuth, async (req, res) => {
   const hasWeightGoalTargetDate = "weightGoalTargetDate" in body;
   const hasAiConsent = "aiConsent" in body;
   const hasInsightHour = "insightHour" in body;
+
+  if (
+    req.isGuest &&
+    (hasStepGoal ||
+      hasSleepGoalHours ||
+      hasActiveCalorieGoal ||
+      hasNotificationsEnabled ||
+      hasWeightGoalKg ||
+      hasWeightGoalTargetDate ||
+      hasAiConsent ||
+      hasInsightHour)
+  ) {
+    res.status(403).json({ error: ACCOUNT_REQUIRED_MESSAGE, code: ACCOUNT_REQUIRED });
+    return;
+  }
 
   if (
     !hasBirthdate &&

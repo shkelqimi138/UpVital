@@ -26,7 +26,8 @@ export default function ResetPasswordScreen() {
   // someone else's tokens would sign this phone into their account.
   const params = useLocalSearchParams<{ code?: string; error_description?: string }>();
   const router = useRouter();
-  const { session, signedIn, markResetSession } = useAuth();
+  const { session, signedIn, isGuest, markResetSession } = useAuth();
+  const hasAccount = signedIn && !isGuest;
 
   const [ready, setReady] = useState(false);
   const [password, setPassword] = useState("");
@@ -112,8 +113,8 @@ export default function ResetPasswordScreen() {
       <View style={[styles.container, { backgroundColor }]}>
         <Text style={[styles.title, { color: textColor }]}>Reset link not valid</Text>
         {error && <Text style={[styles.error, { color: colors.status.error }]}>{error}</Text>}
-        <Link href={signedIn ? "/(tabs)" : "/(auth)"} replace style={[styles.link, { color: colors.link }]}>
-          {signedIn ? "Back to the app" : "Back to login"}
+        <Link href={hasAccount ? "/(tabs)" : "/(auth)"} replace style={[styles.link, { color: colors.link }]}>
+          {hasAccount ? "Back to the app" : "Back to login"}
         </Link>
       </View>
     );

@@ -1,7 +1,7 @@
 // API route for a night's sleep stage breakdown
 import { Router } from "express";
 import { computeSleepMetrics } from "../scoring/sleep";
-import { requireAuth } from "../middleware/auth";
+import { requireAccount } from "../middleware/auth";
 import { isYmd } from "../lib/validate";
 import { getUserTimezone } from "../lib/timezone";
 
@@ -23,7 +23,7 @@ function minutesRange(totalMinutes: number, range: { minPct: number; maxPct: num
 
 // Per-stage sleep breakdown (Awake/REM/Core/Deep) for the Sleep detail bottom sheet —
 // /daily-metrics only exposes the single computed Sleep score.
-router.get("/sleep-detail", requireAuth, async (req, res) => {
+router.get("/sleep-detail", requireAccount, async (req, res) => {
   const { date } = req.query;
   if (!isYmd(date)) {
     res.status(400).json({ error: "Provide ?date=YYYY-MM-DD" });

@@ -1,7 +1,9 @@
-// Express middleware that verifies the Supabase JWT and attaches the authenticated user id to the request
+// Express middleware that verifies the Supabase JWT and attaches the authenticated user id to the
+// request; requireAccount also refuses guests (anonymous users) on account-only routes
 import type { NextFunction, Request, Response } from "express";
 import { supabaseAdmin } from "../supabase";
 import { jwtSessionId } from "../lib/validate";
+import { isGuestUser, rejectGuests } from "../lib/guest";
 
 declare global {
   namespace Express {
@@ -9,6 +11,8 @@ declare global {
       userId?: string;
       /** The login session behind the token (its `session_id` claim), when present. */
       sessionId?: string | null;
+      /** A guest: an anonymous account that hasn't added an email or Apple login yet. */
+      isGuest?: boolean;
     }
   }
 }
@@ -30,5 +34,11 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 
   req.userId = data.user.id;
   req.sessionId = jwtSessionId(token); // the token was verified just above
+  req.isGuest = isGuestUser(data.user);
   next();
+}
+
+/** requireAuth, then 403 for guests. For Health data, scores, AI and push. */
+export async function requireAccount(req: Request, res: Response, next: NextFunction) {
+  await requireAuth(req, res, () => rejectGuests(req, res, next));
 }

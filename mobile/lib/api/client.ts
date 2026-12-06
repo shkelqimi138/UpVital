@@ -223,6 +223,9 @@ async function errorFromResponse(res: Response): Promise<ApiError> {
   } catch {
     // non-JSON body (a proxy error page, most likely)
   }
+  if (res.status === 403 && serverCode === "account_required") {
+    return new ApiError("client", serverMessage ?? "Log in or sign up to use this.", res.status, serverCode);
+  }
   if (res.status === 401 || res.status === 403) {
     return new ApiError("auth", "Your session has expired. Please log in again.", res.status);
   }

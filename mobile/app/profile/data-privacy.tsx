@@ -19,10 +19,13 @@ import { normalizeEmail } from "../../lib/auth/disposable-emails";
 import { forgetPreferences } from "../../lib/preferences";
 import { fetchExportJson } from "../../lib/api/export";
 import { reimportAfterWipe } from "../../lib/health/sync";
+import { useAuth } from "../../lib/auth/auth-context";
 import { supabase } from "../../lib/auth/supabase";
 
 export default function DataPrivacyScreen() {
   const { email, isAppleAccount } = useAccount();
+  // Guests have no email to type: one confirm deletes the guest account and everything in it.
+  const { isGuest } = useAuth();
   // Form messages are spoken to VoiceOver while this screen is on display.
   const screenActive = useScreenActiveRef();
   const [exporting, setExporting] = useState(false);
@@ -63,6 +66,33 @@ export default function DataPrivacyScreen() {
               Alert.alert("Delete failed", friendlyMessage(err));
             } finally {
               setWiping(false);
+            }
+          },
+        },
+      ],
+    );
+  }
+
+  function handleDeleteGuest() {
+    setDeleteError(null);
+    Alert.alert(
+      "Delete everything?",
+      "This permanently deletes your workouts, templates, PRs and body weight. This can't be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete everything",
+          style: "destructive",
+          onPress: async () => {
+            setDeleting(true);
+            try {
+              await deleteAccount("");
+              await forgetPreferences();
+              // Signing out starts a fresh, empty guest (app/_layout.tsx).
+              await supabase.auth.signOut();
+            } catch (err) {
+              setDeleteError(friendlyMessage(err));
+              setDeleting(false);
             }
           },
         },
@@ -119,6 +149,16 @@ export default function DataPrivacyScreen() {
           },
         },
       ],
+    );
+  }
+
+  if (isGuest) {
+    return (
+      <ProfilePage>
+        <PrimaryButton label="Export my data" onPress={handleExport} busy={exporting} />
+        <TextButton label="Delete everything" onPress={handleDeleteGuest} busy={deleting} destructive />
+        <FormMessage error={deleteError} />
+      </ProfilePage>
     );
   }
 
