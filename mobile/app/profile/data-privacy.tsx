@@ -14,18 +14,19 @@ import {
 import { useAccount } from "../../components/profile/use-account";
 import { deleteAccount, wipeMyData } from "../../lib/api/account";
 import { useAnnouncedState, useScreenActiveRef } from "../../lib/hooks/announce";
-import { friendlyMessage } from "../../lib/api/client";
+import { clearApiCache, friendlyMessage } from "../../lib/api/client";
 import { normalizeEmail } from "../../lib/auth/disposable-emails";
 import { forgetPreferences } from "../../lib/preferences";
 import { fetchExportJson } from "../../lib/api/export";
 import { reimportAfterWipe } from "../../lib/health/sync";
 import { useAuth } from "../../lib/auth/auth-context";
 import { supabase } from "../../lib/auth/supabase";
+import { getWorkoutOutbox } from "../../lib/train/workout-sync";
 
 export default function DataPrivacyScreen() {
   const { email, isAppleAccount } = useAccount();
   // Guests have no email to type: one confirm deletes the guest account and everything in it.
-  const { isGuest } = useAuth();
+  const { isGuest, session } = useAuth();
   // Form messages are spoken to VoiceOver while this screen is on display.
   const screenActive = useScreenActiveRef();
   const [exporting, setExporting] = useState(false);
@@ -84,12 +85,25 @@ export default function DataPrivacyScreen() {
           text: "Delete everything",
           style: "destructive",
           onPress: async () => {
+            // Everything below is tied to this guest, in case someone logs in meanwhile.
+            const guestId = session?.user.id;
+            const guestToken = session?.access_token;
+            if (!guestId || !guestToken) return;
             setDeleting(true);
             try {
-              await deleteAccount("");
-              await forgetPreferences();
-              // Signing out starts a fresh, empty guest (app/_layout.tsx).
-              await supabase.auth.signOut();
+              try {
+                await deleteAccount("");
+              } catch (err) {
+                // The reply may have been lost after the server deleted the guest.
+                if (!(await guestIsGone(guestToken))) throw err;
+                await getWorkoutOutbox(guestId).eraseAfter(async () => {});
+                await clearApiCache();
+              }
+              await forgetPreferences(guestId);
+              // Signing out on this phone starts a fresh, empty guest (app/index.tsx), but only
+              // if the app is still on this guest.
+              const { data } = await supabase.auth.getSession();
+              if (data.session?.user.id === guestId) await supabase.auth.signOut({ scope: "local" });
             } catch (err) {
               setDeleteError(friendlyMessage(err));
               setDeleting(false);
@@ -184,4 +198,10 @@ export default function DataPrivacyScreen() {
       <FormMessage error={deleteError} />
     </ProfilePage>
   );
+}
+
+/** True when Supabase Auth says the guest behind this token no longer exists. */
+async function guestIsGone(accessToken: string): Promise<boolean> {
+  const { error } = await supabase.auth.getUser(accessToken);
+  return error?.code === "user_not_found"; // what Auth answers once the user is deleted
 }

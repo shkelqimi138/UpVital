@@ -41,6 +41,11 @@ export function GuestStart() {
     inFlight.current = true;
     setError(null);
     try {
+      // A saved login whose refresh failed (e.g. Supabase briefly unreachable) is still on the
+      // phone. Retry it, and never create a new guest over it: that would cut off its workouts.
+      const { data: saved, error: restoreError } = await supabase.auth.getSession();
+      if (restoreError) throw restoreError;
+      if (saved.session) return; // restored: onAuthStateChange publishes it
       const captchaToken = await getCaptchaToken(captchaRef);
       if (!mounted.current) return;
       const { error: signInError } = await supabase.auth.signInAnonymously({ options: { captchaToken } });

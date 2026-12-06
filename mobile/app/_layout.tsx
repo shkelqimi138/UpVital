@@ -68,7 +68,9 @@ function RootLayoutNav() {
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    // Keyed by user: a login or logout remounts every screen, so nothing from the previous
+    // account (e.g. a guest's templates on Today) stays on screen or can be saved to the new one.
+    <Stack key={session?.user.id ?? "signed-out"} screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="setup/index" />
