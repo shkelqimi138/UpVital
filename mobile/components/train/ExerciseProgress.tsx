@@ -109,6 +109,7 @@ export function ExerciseProgress({ exerciseId, canAdd }: { exerciseId: string; c
                 <>
                   <ProgressChart
                     data={trend}
+                    showYear={range === "all"}
                     label={`Estimated 1-rep max over ${period}${ends ? `, from ${ends[0]} to ${ends[1]} ${unit}` : ""}${hasRings ? ", with PRs you entered" : ""}`}
                   />
                   {hasRings && (

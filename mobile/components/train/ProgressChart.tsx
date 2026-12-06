@@ -13,13 +13,22 @@ export type TrendPoint = { day: number; date: string; line: number | null; ring:
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-function shortDay(day: number): string {
+function shortDay(day: number, showYear: boolean): string {
   if (!Number.isInteger(day)) return "";
   const d = new Date(day * DAY_MS);
-  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+  const date = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+  return showYear ? `${date} ${d.getUTCFullYear()}` : date;
 }
 
-export function ProgressChart({ data, label }: { data: TrendPoint[]; label: string }) {
+export function ProgressChart({
+  data,
+  label,
+  showYear = false,
+}: {
+  data: TrendPoint[];
+  label: string;
+  showYear?: boolean;
+}) {
   const { subtleColor } = useTheme();
   const font = useMemo(
     () =>
@@ -51,9 +60,10 @@ export function ProgressChart({ data, label }: { data: TrendPoint[]; label: stri
           font
             ? {
                 font,
-                tickCount: Math.min(4, data.length),
+                tickCount: Math.min(showYear ? 3 : 4, data.length),
                 labelColor: subtleColor,
-                formatXLabel: (day: number) => (day < firstDay || day > lastDay ? "" : shortDay(day)),
+                formatXLabel: (day: number) =>
+                  day < firstDay || day > lastDay ? "" : shortDay(day, showYear),
               }
             : undefined
         }
