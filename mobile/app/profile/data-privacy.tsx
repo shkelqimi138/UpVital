@@ -96,8 +96,9 @@ export default function DataPrivacyScreen() {
               } catch (err) {
                 // The reply may have been lost after the server deleted the guest.
                 if (!(await guestIsGone(guestToken))) throw err;
-                await getWorkoutOutbox(guestId).eraseAfter(async () => {});
-                await clearApiCache();
+                // Local only: the server would refuse a deleted account (401).
+                await getWorkoutOutbox(guestId).discard();
+                await clearApiCache(guestId);
               }
               await forgetPreferences(guestId);
               // Signing out on this phone starts a fresh, empty guest (app/index.tsx), but only

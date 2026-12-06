@@ -267,6 +267,12 @@ export class WorkoutOutbox {
     }
   }
 
+  /** Drops the queue on this phone only, without asking the server: for an account that's
+   * already confirmed deleted. */
+  discard(): Promise<void> {
+    return this.clear();
+  }
+
   private clear() {
     this.generation += 1;
     this.loaded = false;

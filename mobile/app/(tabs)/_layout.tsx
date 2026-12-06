@@ -19,7 +19,7 @@ export default function TabsLayout() {
   const appState = useRef(AppState.currentState);
   const { colors } = useTheme();
   // Guests have no Apple Health connection or daily insight push (the server refuses both).
-  const { isGuest } = useAuth();
+  const { isGuest, session } = useAuth();
 
   useEffect(() => {
     syncDeviceTimezone().catch(() => {});
@@ -56,7 +56,11 @@ export default function TabsLayout() {
   // Five tabs: Today / Train / Health / Coach / Profile. Train (the gym tracker) took Activity's
   // slot; Activity's content now lives in the Health tab behind its Metrics / Activity switcher.
   return (
+    // Keyed by user: a login from the guest sheet remounts the tabs, so nothing from the guest
+    // (e.g. its templates on Today) stays on screen or can be saved to the new account. Only the
+    // tabs: remounting the whole stack would break a password-reset link mid-exchange.
     <Tabs
+      key={session?.user.id}
       screenOptions={{
         tabBarActiveTintColor: brand.green,
         tabBarInactiveTintColor: colors.textTertiary,

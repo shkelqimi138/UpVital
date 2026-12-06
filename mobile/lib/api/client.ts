@@ -144,20 +144,29 @@ async function readCache<T>(userId: string, path: string): Promise<{ at: number;
   }
 }
 
-/** Drops every cached response. Call on sign-out and on delete-account. */
-export async function clearApiCache(): Promise<void> {
+/** Drops every cached response (sign-out), or only `userId`'s (delete-account), so a late
+ *  cleanup can't touch another account that has signed in meanwhile. */
+export async function clearApiCache(userId?: string): Promise<void> {
+  let wasLastUser = !userId;
   try {
     const keys = await AsyncStorage.getAllKeys();
-    // Includes LAST_USER_KEY, so a signed-out device has no id left to look a cache up under.
-    // Older development builds kept pending workout writes here. Keep them until the
-    // outbox migrates them, even if the account signs out before the first load finishes.
-    const ours = keys.filter((k) => k.startsWith(CACHE_PREFIX) && !k.endsWith(":workout-outbox"));
+    const prefix = userId ? `${CACHE_PREFIX}${userId}:` : CACHE_PREFIX;
+    // Includes LAST_USER_KEY when clearing everything, so a signed-out device has no id left
+    // to look a cache up under. Older development builds kept pending workout writes here.
+    // Keep them until the outbox migrates them, even if the account signs out before the
+    // first load finishes.
+    const ours = keys.filter((k) => k.startsWith(prefix) && !k.endsWith(":workout-outbox"));
+    if (userId && (await AsyncStorage.getItem(LAST_USER_KEY)) === userId) {
+      wasLastUser = true;
+      ours.push(LAST_USER_KEY);
+    }
     if (ours.length) await AsyncStorage.multiRemove(ours);
   } catch {
     // Best effort — a stale cache is scoped to the signed-out user's own id anyway.
   }
-  // That also dropped the workout in progress (lib/train/live-storage.ts); drop its rest alert too.
-  await cancelAllRestAlerts();
+  // That also dropped the workout in progress (lib/train/live-storage.ts); drop its rest alert
+  // too, unless another account is using the app now (the alert would be theirs).
+  if (wasLastUser) await cancelAllRestAlerts();
   emit(ONLINE);
 }
 
