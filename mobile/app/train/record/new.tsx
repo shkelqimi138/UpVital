@@ -98,6 +98,7 @@ export default function NewRecordScreen() {
           value={form.weight}
           onChangeText={(weight) => update({ weight })}
           keyboardType="decimal-pad"
+          returnKeyType="done"
           placeholder="0"
           accessibilityLabel={`Weight in ${unit}`}
           editable={!saving}
@@ -107,6 +108,7 @@ export default function NewRecordScreen() {
           value={form.reps}
           onChangeText={(reps) => update({ reps })}
           keyboardType="number-pad"
+          returnKeyType="done"
           accessibilityLabel="Reps"
           editable={!saving}
         />
@@ -115,6 +117,7 @@ export default function NewRecordScreen() {
           value={form.date}
           onChangeText={(date) => update({ date })}
           keyboardType="numbers-and-punctuation"
+          returnKeyType="done"
           autoCorrect={false}
           accessibilityLabel="Date, as year, month and day"
           editable={!saving}

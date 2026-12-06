@@ -210,6 +210,7 @@ export default function BodyWeightScreen() {
             <>
               <ProgressChart
                 data={points}
+                showYear={range === "all"}
                 label={`Body weight over ${period}, from ${points[0].line} to ${points[points.length - 1].line} ${unit}`}
               />
               {change !== null && (
