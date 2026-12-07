@@ -3,6 +3,7 @@ import { useIsFocused, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BackupReminder } from "../../components/auth/BackupReminder";
 import { NewPrSheet } from "../../components/train/NewPrSheet";
 import { LoggedNotice, WorkoutSyncNotice } from "../../components/train/WorkoutNotices";
 import { PillButton, PressableCard } from "../../components/train/ui";
@@ -89,6 +90,7 @@ export default function TodayScreen() {
 
         <OfflineBanner />
         <WorkoutSyncNotice showPrs={visiblePrs.length === 0} />
+        <BackupReminder refreshKey={snapshot.revision} />
         {actions.logged && (
           <LoggedNotice
             name={actions.logged.name}

@@ -1,6 +1,6 @@
 // API route for local air quality (PM2.5 / PM10 index) at the user's approximate location
 import { Router } from "express";
-import { requireAuth } from "../middleware/auth";
+import { requireAccount } from "../middleware/auth";
 
 const router = Router();
 
@@ -20,7 +20,7 @@ function europeanAqiToIndex(aqi: number): number {
 }
 
 // Proxies Open-Meteo's Air Quality API — free, no API key, no account required.
-router.get("/air-quality", requireAuth, async (req, res) => {
+router.get("/air-quality", requireAccount, async (req, res) => {
   const lat = typeof req.query.lat === "string" && req.query.lat.trim() !== "" ? Number(req.query.lat) : NaN;
   const lon = typeof req.query.lon === "string" && req.query.lon.trim() !== "" ? Number(req.query.lon) : NaN;
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {

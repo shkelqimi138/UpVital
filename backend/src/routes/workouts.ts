@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { pool } from "../db";
-import { requireAuth } from "../middleware/auth";
+import { requireAccount } from "../middleware/auth";
 import { isYmd } from "../lib/validate";
 import { getUserTimezone } from "../lib/timezone";
 
@@ -10,7 +10,7 @@ const router = Router();
 // full HealthKit raw_data payload) — avoids a separate per-workout round trip.
 // ?date=YYYY-MM-DD scopes to workouts starting that day (used by the Dashboard's
 // Activities section); omit for the full history (used by the Workouts tab).
-router.get("/workouts", requireAuth, async (req, res) => {
+router.get("/workouts", requireAccount, async (req, res) => {
   const { date } = req.query;
   if (typeof date === "string" && !isYmd(date)) {
     res.status(400).json({ error: "date must be YYYY-MM-DD." });

@@ -1,12 +1,11 @@
 // Landing screen for the email-confirmation Universal Link (https://upvital.app/confirmed).
 // The account is already confirmed server-side by the time Supabase redirects here, so this
 // screen isn't doing verification — it gives a clear "you're confirmed, now log in" moment
-// instead of dropping the user on an arbitrary screen. Doubles as the in-app confirmation UI
-// (Stage-6 item c-3). "/" routes home via the root layout's auth guards: the login screen when
-// signed out (the normal case straight after confirming), the tabs if a session already exists.
+// instead of dropping the user on an arbitrary screen.
 import { Link } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
 import { ScreenBackground } from "../components/ui/ScreenBackground";
+import { useAuth } from "../lib/auth/auth-context";
 
 // White-on-image over the hero image, matching the auth screens (not the theme tokens), so text
 // stays legible on the photo.
@@ -16,6 +15,9 @@ const SUBTLE = "rgba(255,255,255,0.72)";
 const GREEN = "#12854A";
 
 export default function ConfirmedScreen() {
+  const { signedIn, isGuest } = useAuth();
+  const hasAccount = signedIn && !isGuest;
+
   return (
     <ScreenBackground source={require("../assets/bg-auth.png")} scrim={0.45}>
       <View style={styles.container}>
@@ -23,9 +25,9 @@ export default function ConfirmedScreen() {
           <Text style={styles.checkMark}>✓</Text>
         </View>
         <Text style={styles.title}>Email confirmed</Text>
-        <Text style={styles.subtitle}>Your email is verified. Log in to get started.</Text>
-        <Link href="/" style={styles.button}>
-          Log in
+        <Text style={styles.subtitle}>Your email is verified.</Text>
+        <Link href={hasAccount ? "/(tabs)" : "/(auth)"} replace style={styles.button}>
+          {hasAccount ? "Continue" : "Log in"}
         </Link>
       </View>
     </ScreenBackground>

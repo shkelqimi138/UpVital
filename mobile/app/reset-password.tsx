@@ -15,9 +15,16 @@ import { authErrorMessage, PASSWORD_RULE_HINT, validatePasswordReset } from "../
 import { DismissKeyboard } from "../components/ui/DismissKeyboard";
 import { PasswordInput } from "../components/ui/PasswordInput";
 import { useAuth } from "../lib/auth/auth-context";
+import { oncePerCode } from "../lib/auth/reset-exchange";
 import { supabase } from "../lib/auth/supabase";
 import { brand, useTheme } from "../lib/theme";
 import { useAnnouncedState, useScreenActiveRef } from "../lib/hooks/announce";
+
+// One exchange per code, shared across re-renders: a second try would fail (the code is spent).
+const exchangeResetCode = oncePerCode(async (code: string) => {
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+  return { session: data.session, error };
+});
 
 export default function ResetPasswordScreen() {
   const { backgroundColor, textColor, subtleColor, colors } = useTheme();
@@ -26,7 +33,8 @@ export default function ResetPasswordScreen() {
   // someone else's tokens would sign this phone into their account.
   const params = useLocalSearchParams<{ code?: string; error_description?: string }>();
   const router = useRouter();
-  const { session, signedIn, markResetSession } = useAuth();
+  const { session, signedIn, isGuest, markResetSession } = useAuth();
+  const hasAccount = signedIn && !isGuest;
 
   const [ready, setReady] = useState(false);
   const [password, setPassword] = useState("");
@@ -42,10 +50,10 @@ export default function ResetPasswordScreen() {
     async function establishRecoverySession() {
       if (params.code) {
         // Only works on the phone that requested the reset (it holds the matching secret).
-        const { data, error: exchangeError } = await supabase.auth.exchangeCodeForSession(params.code);
-        if (!exchangeError && data.session) {
+        const { session: resetSession, error: exchangeError } = await exchangeResetCode(params.code);
+        if (!exchangeError && resetSession) {
           // This session may only set the new password: it never opens the app (auth-context.tsx).
-          await markResetSession(data.session);
+          await markResetSession(resetSession);
         } else {
           setError(
             "This reset link has expired, was already used, or was opened on a different phone. Request a new one from the app on this phone.",
@@ -112,8 +120,8 @@ export default function ResetPasswordScreen() {
       <View style={[styles.container, { backgroundColor }]}>
         <Text style={[styles.title, { color: textColor }]}>Reset link not valid</Text>
         {error && <Text style={[styles.error, { color: colors.status.error }]}>{error}</Text>}
-        <Link href={signedIn ? "/(tabs)" : "/(auth)"} replace style={[styles.link, { color: colors.link }]}>
-          {signedIn ? "Back to the app" : "Back to login"}
+        <Link href={hasAccount ? "/(tabs)" : "/(auth)"} replace style={[styles.link, { color: colors.link }]}>
+          {hasAccount ? "Back to the app" : "Back to login"}
         </Link>
       </View>
     );

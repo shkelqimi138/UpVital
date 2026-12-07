@@ -41,8 +41,10 @@ export function setPreference<K extends keyof Preferences>(key: K, value: Prefer
 }
 
 /** Removes the signed-in user's saved preferences from this phone (on account deletion). */
-export async function forgetPreferences(): Promise<void> {
-  if (currentKey) await AsyncStorage.removeItem(currentKey).catch(() => {});
+/** Forgets the current user's preferences, or `userId`'s when given. */
+export async function forgetPreferences(userId?: string): Promise<void> {
+  const key = userId ? `${STORAGE_KEY_PREFIX}:${userId}` : currentKey;
+  if (key) await AsyncStorage.removeItem(key).catch(() => {});
 }
 
 function subscribe(listener: () => void): () => void {

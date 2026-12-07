@@ -2,7 +2,7 @@
 import { Router } from "express";
 import { pool } from "../db";
 import { baselineFromSamples, dailyAverage } from "../scoring/baseline";
-import { requireAuth } from "../middleware/auth";
+import { requireAccount } from "../middleware/auth";
 import { isYmd } from "../lib/validate";
 import { getUserTimezone } from "../lib/timezone";
 
@@ -37,7 +37,7 @@ function previousDate(date: string): string {
 
 // Raw HRV/resting-HR values behind the Recovery score, for the detail bottom sheet's
 // metric row — /daily-metrics only exposes the computed score.
-router.get("/recovery-detail", requireAuth, async (req, res) => {
+router.get("/recovery-detail", requireAccount, async (req, res) => {
   const { date } = req.query;
   if (!isYmd(date)) {
     res.status(400).json({ error: "Provide ?date=YYYY-MM-DD" });

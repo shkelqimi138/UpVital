@@ -1,12 +1,12 @@
 import { Router } from "express";
 import { pool } from "../db";
-import { requireAuth } from "../middleware/auth";
+import { requireAccount } from "../middleware/auth";
 
 const router = Router();
 
 // Body fat % only ever comes from HealthKit (a smart scale, etc.) — no manual-entry route,
 // unlike weight. Returns recent readings, most recent first.
-router.get("/body-fat", requireAuth, async (req, res) => {
+router.get("/body-fat", requireAccount, async (req, res) => {
   const result = await pool.query(
     `select value::float as value, start_date as date, data_source
      from raw_health_samples

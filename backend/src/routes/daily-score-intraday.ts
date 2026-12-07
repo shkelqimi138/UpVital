@@ -1,7 +1,7 @@
 // API route for today's Daily Score hour by hour (Dashboard sparkline)
 import { Router } from "express";
 import { pool } from "../db";
-import { requireAuth } from "../middleware/auth";
+import { requireAccount } from "../middleware/auth";
 import { isYmd } from "../lib/validate";
 import { getUserTimezone } from "../lib/timezone";
 import { baselineFromDailyValues, baselineFromSamples, dailyTrainingLoadSeries } from "../scoring/baseline";
@@ -22,7 +22,7 @@ const TRAINING_LOAD_BASELINE_WINDOW_DAYS = 60;
 // That makes the curve a genuine "score as the day progressed", not a smoothed daily value.
 //
 // Like /stress-intraday this is NOT a live feed — it reflects whatever has already synced.
-router.get("/daily-score-intraday", requireAuth, async (req, res) => {
+router.get("/daily-score-intraday", requireAccount, async (req, res) => {
   const { date } = req.query;
   if (!isYmd(date)) {
     res.status(400).json({ error: "Provide ?date=YYYY-MM-DD" });

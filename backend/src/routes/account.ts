@@ -93,12 +93,24 @@ If this wasn't you, reset your password from the app right away and reply to thi
 // cascade`, so this removes all of the user's data in one shot. Requires the caller to re-type
 // their own email (verified server-side) as a deliberate confirmation. Apple-ID accounts also send
 // a fresh Apple authorization code so the Sign in with Apple link is revoked (lib/apple-revoke.ts).
+// Guests have no email: the app confirms with an alert instead, and no closure email is sent.
 router.delete("/account", requireAuth, async (req, res) => {
   const typed = typeof req.body?.email === "string" ? canonicalEmail(req.body.email) : "";
   const appleCode =
     typeof req.body?.appleAuthorizationCode === "string" && req.body.appleAuthorizationCode.length <= 2000
       ? req.body.appleAuthorizationCode
       : null;
+  if (req.isGuest) {
+    try {
+      const { error } = await supabaseAdmin.auth.admin.deleteUser(req.userId!);
+      if (error) throw error;
+      res.json({ ok: true });
+    } catch (err) {
+      console.error("[account] guest delete failed:", err);
+      res.status(500).json({ error: "Could not delete your data. Please try again." });
+    }
+    return;
+  }
   if (!typed) {
     res.status(400).json({ error: "Type your email address to confirm account deletion." });
     return;

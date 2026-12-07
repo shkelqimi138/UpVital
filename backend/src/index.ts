@@ -36,6 +36,7 @@ import oxygenSaturationRouter from "./routes/oxygen-saturation";
 import bodyTemperatureRouter from "./routes/body-temperature";
 import contactRouter, { deleteOldContactMessages } from "./routes/contact";
 import welcomeRouter from "./routes/welcome";
+import { deleteIdleGuests } from "./guest-cleanup";
 import caffeineRouter from "./routes/caffeine";
 import airQualityRouter from "./routes/air-quality";
 import longevityRouter from "./routes/longevity";
@@ -202,5 +203,11 @@ if (process.env.RUN_INSIGHTS_CRON === "true") {
   cron.schedule("30 3 * * *", () => {
     deleteOldContactMessages().catch((err) => console.error("Contact clean-up failed:", err));
   });
-  console.log("Schedulers enabled: hourly insights (0 * * * *), daily contact clean-up (30 3 * * *).");
+  // Daily: guest accounts idle for 6 months are deleted with their data (lib/guest.ts).
+  cron.schedule("45 3 * * *", () => {
+    deleteIdleGuests().catch((err) => console.error("Guest clean-up failed:", err));
+  });
+  console.log(
+    "Schedulers enabled: hourly insights (0 * * * *), daily contact clean-up (30 3 * * *), daily guest clean-up (45 3 * * *).",
+  );
 }

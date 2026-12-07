@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { pool } from "../db";
-import { requireAuth } from "../middleware/auth";
+import { requireAccount } from "../middleware/auth";
 import { isYmd } from "../lib/validate";
 import { computePaceOfAging } from "../scoring/pace-of-aging";
 
@@ -8,7 +8,7 @@ const router = Router();
 
 // Century Age card data: reuses the already-computed biological_age (no new scoring), plus
 // the new Pace of Aging trend (see scoring/pace-of-aging.ts).
-router.get("/longevity", requireAuth, async (req, res) => {
+router.get("/longevity", requireAccount, async (req, res) => {
   const { date } = req.query;
   if (!isYmd(date)) {
     res.status(400).json({ error: "Provide ?date=YYYY-MM-DD" });

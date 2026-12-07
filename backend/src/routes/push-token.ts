@@ -1,13 +1,13 @@
 // API routes for a device's APNs push token: register (POST) and remove on logout (DELETE /push-token)
 import { Router } from "express";
 import { pool } from "../db";
-import { requireAuth } from "../middleware/auth";
+import { requireAccount, requireAuth } from "../middleware/auth";
 import { isApnsDeviceToken } from "../lib/validate";
 
 const router = Router();
 
 // The iPhone's APNs device token (hex); pushes go straight to Apple (src/push.ts).
-router.post("/push-token", requireAuth, async (req, res) => {
+router.post("/push-token", requireAccount, async (req, res) => {
   const token = typeof req.body?.token === "string" ? req.body.token.toLowerCase() : null;
   if (!isApnsDeviceToken(token)) {
     res.status(400).json({ error: "Expected { token: '<APNs device token, hex>' }" });

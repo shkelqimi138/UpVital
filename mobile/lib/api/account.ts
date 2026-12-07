@@ -8,7 +8,7 @@ async function eraseAccountData(action: (userId: string) => Promise<void>): Prom
   const userId = data.session?.user.id;
   if (!userId) throw new ApiError("auth", "You're signed out. Please log in again.");
   await getWorkoutOutbox(userId).eraseAfter(() => action(userId));
-  await clearApiCache();
+  await clearApiCache(userId);
 }
 
 /** Deletes the Supabase Auth user and, via cascade, every row of the user's data. Irreversible.

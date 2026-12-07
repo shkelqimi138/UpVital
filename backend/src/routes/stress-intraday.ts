@@ -2,7 +2,7 @@
 import { Router } from "express";
 import { pool } from "../db";
 import { baselineFromSamples, dailyAverage } from "../scoring/baseline";
-import { requireAuth } from "../middleware/auth";
+import { requireAccount } from "../middleware/auth";
 import { isYmd } from "../lib/validate";
 import { getUserTimezone } from "../lib/timezone";
 
@@ -15,7 +15,7 @@ const STRESS_HR_BASELINE_WINDOW_DAYS = 30;
 // a live/real-time feed — it's built from whatever heart_rate samples have already synced
 // for that day, refreshed on each app sync/pull-to-refresh. True instant delivery would need
 // native iOS background-delivery code (same blocker as the Stage 2 HealthKit limitation).
-router.get("/stress-intraday", requireAuth, async (req, res) => {
+router.get("/stress-intraday", requireAccount, async (req, res) => {
   const { date } = req.query;
   if (!isYmd(date)) {
     res.status(400).json({ error: "Provide ?date=YYYY-MM-DD" });

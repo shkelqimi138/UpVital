@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { pool } from "../db";
-import { requireAuth } from "../middleware/auth";
+import { requireAccount } from "../middleware/auth";
 import { isYmd } from "../lib/validate";
 import { getUserTimezone } from "../lib/timezone";
 import { computeSleepMetrics } from "../scoring/sleep";
@@ -10,7 +10,7 @@ const router = Router();
 // Raw step/sleep totals for a single day, separate from /daily-metrics (which only
 // carries computed scores) — used to show "actual vs goal" progress on the Dashboard.
 // Days are the user's LOCAL calendar day (see lib/timezone) so this matches the scores.
-router.get("/daily-actuals", requireAuth, async (req, res) => {
+router.get("/daily-actuals", requireAccount, async (req, res) => {
   const { date } = req.query;
   if (!isYmd(date)) {
     res.status(400).json({ error: "Provide ?date=YYYY-MM-DD" });

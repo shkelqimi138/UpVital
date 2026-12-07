@@ -168,6 +168,27 @@ create policy daily_insights_own on daily_insights
   for all to authenticated
   using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
+-- Supabase assigns anonymous users the authenticated role as well. These tables are
+-- reached by guests only through the Express API, which enforces the guest limits
+-- and allows the profile and manual weigh-in fields needed by setup and training.
+do $$
+declare
+  table_name text;
+begin
+  foreach table_name in array array[
+    'profiles', 'push_tokens', 'daily_metrics', 'raw_health_samples', 'workouts', 'daily_insights'
+  ] loop
+    execute format('drop policy if exists account_required on public.%I', table_name);
+    execute format(
+      'create policy account_required on public.%I as restrictive for all to authenticated
+       using ((select auth.jwt()) ->> ''is_anonymous'' is distinct from ''true'')
+       with check ((select auth.jwt()) ->> ''is_anonymous'' is distinct from ''true'')',
+      table_name
+    );
+  end loop;
+end
+$$;
+
 -- Public contact-form submissions (landing page). Written only by the backend (direct
 -- DATABASE_URL connection, which bypasses RLS); no user_id. RLS is enabled with no policy
 -- so the anon/authenticated Supabase API cannot read these messages.

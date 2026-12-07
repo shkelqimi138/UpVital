@@ -3,9 +3,11 @@
 // tab until the gym tracker's Train tab took that slot.
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { AccountGate } from "../../components/auth/AccountGate";
 import { ActivityOverview } from "../../components/health/ActivityOverview";
 import { HealthMetrics } from "../../components/health/HealthMetrics";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
+import { useAuth } from "../../lib/auth/auth-context";
 import { spacing, typography, useTheme } from "../../lib/theme";
 
 type Section = "metrics" | "activity";
@@ -16,6 +18,20 @@ const SECTIONS: { value: Section; label: string }[] = [
 ];
 
 export default function HealthScreen() {
+  const { isGuest } = useAuth();
+  if (isGuest) {
+    return (
+      <AccountGate
+        title="Health"
+        icon="heart"
+        message="Connect Apple Health to see your sleep, heart rate, steps and daily scores. Your workouts stay with you."
+      />
+    );
+  }
+  return <HealthSections />;
+}
+
+function HealthSections() {
   const { textColor } = useTheme();
   const [section, setSection] = useState<Section>("metrics");
   // A section is mounted the first time it's shown and then kept (just hidden), so switching back

@@ -6,6 +6,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BackupCard } from "../../components/auth/BackupCard";
 import { useAccount } from "../../components/profile/use-account";
 import { Icon } from "../../components/ui/Icon";
 import { SettingsGroup, SettingsRow } from "../../components/ui/SettingsGroup";
@@ -17,6 +18,7 @@ import { avatarInitials, getProfile, updateProfile } from "../../lib/api/profile
 import { formatHour } from "../../lib/format-time";
 import { confirmAiConsent } from "../../lib/ai-consent";
 import { unregisterPushToken } from "../../lib/push";
+import { useAuth } from "../../lib/auth/auth-context";
 import { supabase } from "../../lib/auth/supabase";
 import { brand, data as dataColors, layout, radius, spacing, typography, useTheme } from "../../lib/theme";
 
@@ -32,6 +34,9 @@ export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { email, isPasswordAccount } = useAccount();
+  // Guests (no sign-up yet) see the back-up card and only the settings that work without an
+  // account: no Apple Health, insight, AI, goals, caffeine or log-out.
+  const { isGuest } = useAuth();
   const prefs = usePreferences();
 
   const [displayName, setDisplayName] = useState("");
@@ -44,7 +49,7 @@ export default function ProfileScreen() {
   // Refresh on every visit, so a name or connection changed on a sub-page shows on return.
   useFocusEffect(
     useCallback(() => {
-      isConnected().then(setHealthConnected);
+      if (!isGuest) isConnected().then(setHealthConnected);
       getProfile()
         .then((profile) => {
           setDisplayName(profile.displayName ?? "");
@@ -53,7 +58,7 @@ export default function ProfileScreen() {
           setInsightHour(profile.insightHour);
         })
         .catch(() => {});
-    }, []),
+    }, [isGuest]),
   );
 
   async function handleToggleNotifications(next: boolean) {
@@ -105,8 +110,13 @@ export default function ProfileScreen() {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[typography.screenTitle, { color: textColor }]} numberOfLines={1}>
-            {displayName || "Your profile"}
+            {displayName || (isGuest ? "Guest" : "Your profile")}
           </Text>
+          {isGuest && (
+            <Text style={[typography.body, { color: colors.textSecondary }]} numberOfLines={1}>
+              Not signed up yet
+            </Text>
+          )}
           {email && (
             <Text style={[typography.body, { color: colors.textSecondary }]} numberOfLines={1}>
               {email}
@@ -114,6 +124,8 @@ export default function ProfileScreen() {
           )}
         </View>
       </View>
+
+      {isGuest && <BackupCard />}
 
       {/* Premium plan — presentation only (no billing behind it yet); hidden for now, see above. */}
       {SHOW_PREMIUM_CARD && (
@@ -175,54 +187,60 @@ export default function ProfileScreen() {
       </SettingsGroup>
 
       <SettingsGroup title="App settings">
-        <SettingsRow
-          title="Apple Health"
-          subtitle={healthConnected === null ? undefined : healthConnected ? "Connected" : "Not connected"}
-          icon="heart"
-          iconColor="#FFFFFF"
-          iconBackground={dataColors.heart}
-          onPress={() => router.push("/profile/apple-health")}
-        />
-        <SettingsRow
-          title="Daily insight notifications"
-          icon="bell"
-          iconColor="#FFFFFF"
-          iconBackground={dataColors.calories}
-          trailing={
-            <Switch
-              value={notificationsEnabled}
-              onValueChange={handleToggleNotifications}
-              trackColor={{ true: brand.green }}
-              accessibilityLabel="Daily insight notifications"
+        {!isGuest && (
+          <>
+            <SettingsRow
+              title="Apple Health"
+              subtitle={
+                healthConnected === null ? undefined : healthConnected ? "Connected" : "Not connected"
+              }
+              icon="heart"
+              iconColor="#FFFFFF"
+              iconBackground={dataColors.heart}
+              onPress={() => router.push("/profile/apple-health")}
             />
-          }
-        />
-        <SettingsRow
-          title="Daily insight time"
-          // No insight is written while AI insights & Coach is off.
-          subtitle={aiConsent ? undefined : "AI insights & Coach is off"}
-          value={insightHour === null ? undefined : formatHour(insightHour)}
-          icon="time"
-          iconColor="#FFFFFF"
-          iconBackground={dataColors.calories}
-          onPress={() => router.push("/profile/insight-time")}
-        />
-        <SettingsRow
-          title="AI insights & Coach"
-          subtitle="Claude AI by Anthropic"
-          icon="sparkle"
-          iconColor="#FFFFFF"
-          iconBackground={dataColors.sleep}
-          trailing={
-            <Switch
-              value={aiConsent}
-              onValueChange={handleToggleAi}
-              trackColor={{ true: brand.green }}
-              accessibilityLabel="AI insights and Coach"
-              accessibilityHint="Sends your scores and recent health data to Anthropic's Claude AI"
+            <SettingsRow
+              title="Daily insight notifications"
+              icon="bell"
+              iconColor="#FFFFFF"
+              iconBackground={dataColors.calories}
+              trailing={
+                <Switch
+                  value={notificationsEnabled}
+                  onValueChange={handleToggleNotifications}
+                  trackColor={{ true: brand.green }}
+                  accessibilityLabel="Daily insight notifications"
+                />
+              }
             />
-          }
-        />
+            <SettingsRow
+              title="Daily insight time"
+              // No insight is written while AI insights & Coach is off.
+              subtitle={aiConsent ? undefined : "AI insights & Coach is off"}
+              value={insightHour === null ? undefined : formatHour(insightHour)}
+              icon="time"
+              iconColor="#FFFFFF"
+              iconBackground={dataColors.calories}
+              onPress={() => router.push("/profile/insight-time")}
+            />
+            <SettingsRow
+              title="AI insights & Coach"
+              subtitle="Claude AI by Anthropic"
+              icon="sparkle"
+              iconColor="#FFFFFF"
+              iconBackground={dataColors.sleep}
+              trailing={
+                <Switch
+                  value={aiConsent}
+                  onValueChange={handleToggleAi}
+                  trackColor={{ true: brand.green }}
+                  accessibilityLabel="AI insights and Coach"
+                  accessibilityHint="Sends your scores and recent health data to Anthropic's Claude AI"
+                />
+              }
+            />
+          </>
+        )}
         <SettingsRow
           title="Units"
           value={unitSystemLabel(prefs)}
@@ -241,25 +259,36 @@ export default function ProfileScreen() {
           iconBackground={dataColors.sleep}
           onPress={() => router.push("/profile/personal-info")}
         />
-        <SettingsRow
-          title="Goals"
-          icon="flag"
-          iconColor="#FFFFFF"
-          iconBackground={brand.green}
-          onPress={() => router.push("/profile/goals")}
-        />
-        <SettingsRow
-          title="Caffeine log"
-          icon="coffee"
-          iconColor="#FFFFFF"
-          iconBackground={dataColors.bodyTemp}
-          onPress={() => router.push("/profile/caffeine-log")}
-        />
+        {!isGuest && (
+          <>
+            <SettingsRow
+              title="Goals"
+              icon="flag"
+              iconColor="#FFFFFF"
+              iconBackground={brand.green}
+              onPress={() => router.push("/profile/goals")}
+            />
+            <SettingsRow
+              title="Caffeine log"
+              icon="coffee"
+              iconColor="#FFFFFF"
+              iconBackground={dataColors.bodyTemp}
+              onPress={() => router.push("/profile/caffeine-log")}
+            />
+          </>
+        )}
       </SettingsGroup>
 
-      <Pressable style={[styles.logout, { borderColor: colors.border }]} onPress={() => void handleSignOut()}>
-        <Text style={[typography.bodyLarge, { color: colors.status.error, fontWeight: "600" }]}>Log out</Text>
-      </Pressable>
+      {!isGuest && (
+        <Pressable
+          style={[styles.logout, { borderColor: colors.border }]}
+          onPress={() => void handleSignOut()}
+        >
+          <Text style={[typography.bodyLarge, { color: colors.status.error, fontWeight: "600" }]}>
+            Log out
+          </Text>
+        </Pressable>
+      )}
 
       {/* The policy and terms live on the website — the only copy (also linked from sign-up). */}
       <View style={styles.legalLinks}>

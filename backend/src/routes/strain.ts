@@ -1,7 +1,7 @@
 // API route for Day Strain and its hourly effort/heart-rate-zone breakdown
 import { Router } from "express";
 import { pool } from "../db";
-import { requireAuth } from "../middleware/auth";
+import { requireAccount } from "../middleware/auth";
 import { isYmd } from "../lib/validate";
 import { getUserTimezone } from "../lib/timezone";
 import {
@@ -24,7 +24,7 @@ const SAMPLE_SPAN_CAP_MINUTES = 60;
 
 // Day Strain plus the hourly effort breakdown, for the Activity screen's gauge and its
 // "Effort through the day" bars.
-router.get("/strain", requireAuth, async (req, res) => {
+router.get("/strain", requireAccount, async (req, res) => {
   const { date } = req.query;
   if (!isYmd(date)) {
     res.status(400).json({ error: "Provide ?date=YYYY-MM-DD" });

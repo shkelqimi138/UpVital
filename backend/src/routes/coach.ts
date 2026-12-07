@@ -1,7 +1,7 @@
 // API route for the AI coach chat
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
-import { requireAuth } from "../middleware/auth";
+import { requireAccount } from "../middleware/auth";
 import { coachConfigured, coachReply, CoachMessage } from "../insights/coach";
 import { hasAiConsent } from "../lib/ai-consent";
 
@@ -15,7 +15,7 @@ const MAX_MESSAGE_CHARS = 4_000;
 const MAX_TOTAL_CHARS = 60_000;
 
 // Every call spends Claude tokens, so this is the one route where abuse costs real money. Keyed by
-// the signed-in user (it runs after requireAuth): keyed by IP, users behind the same Cloudflare
+// the signed-in user (it runs after requireAccount): keyed by IP, users behind the same Cloudflare
 // edge address shared one allowance, and one person could use it up for everyone.
 const coachLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
@@ -29,7 +29,7 @@ const coachLimiter = rateLimit({
 // Stateless coach chat: the client holds the conversation and posts the whole thread each
 // turn, along with the date whose scores should ground the reply. No DB table — the design
 // shows a single conversation, not persisted history across sessions.
-router.post("/coach/chat", requireAuth, coachLimiter, async (req, res) => {
+router.post("/coach/chat", requireAccount, coachLimiter, async (req, res) => {
   if (!coachConfigured()) {
     res.status(503).json({ error: "Coach isn't configured yet — missing ANTHROPIC_API_KEY" });
     return;

@@ -1,7 +1,7 @@
 // API routes to list and log caffeine entries
 import { Router } from "express";
 import { pool } from "../db";
-import { requireAuth } from "../middleware/auth";
+import { requireAccount } from "../middleware/auth";
 import { isYmd } from "../lib/validate";
 import { getUserTimezone } from "../lib/timezone";
 
@@ -9,7 +9,7 @@ const router = Router();
 
 // ?date=YYYY-MM-DD scopes to that day (used by the Caffeine detail screen's decay chart);
 // omit for the most recent entries (used by Settings' manual-entry history).
-router.get("/caffeine", requireAuth, async (req, res) => {
+router.get("/caffeine", requireAccount, async (req, res) => {
   const { date } = req.query;
   if (typeof date === "string" && !isYmd(date)) {
     res.status(400).json({ error: "date must be YYYY-MM-DD." });
@@ -32,7 +32,7 @@ router.get("/caffeine", requireAuth, async (req, res) => {
   res.json({ entries: result.rows });
 });
 
-router.post("/caffeine", requireAuth, async (req, res) => {
+router.post("/caffeine", requireAccount, async (req, res) => {
   const { value, date } = req.body ?? {};
   if (typeof value !== "number" || value <= 0) {
     res.status(400).json({ error: "Expected { value: number (mg), date?: ISO string }" });
