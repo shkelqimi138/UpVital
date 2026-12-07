@@ -15,9 +15,16 @@ import { authErrorMessage, PASSWORD_RULE_HINT, validatePasswordReset } from "../
 import { DismissKeyboard } from "../components/ui/DismissKeyboard";
 import { PasswordInput } from "../components/ui/PasswordInput";
 import { useAuth } from "../lib/auth/auth-context";
+import { oncePerCode } from "../lib/auth/reset-exchange";
 import { supabase } from "../lib/auth/supabase";
 import { brand, useTheme } from "../lib/theme";
 import { useAnnouncedState, useScreenActiveRef } from "../lib/hooks/announce";
+
+// One exchange per code, shared across re-renders: a second try would fail (the code is spent).
+const exchangeResetCode = oncePerCode(async (code: string) => {
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+  return { session: data.session, error };
+});
 
 export default function ResetPasswordScreen() {
   const { backgroundColor, textColor, subtleColor, colors } = useTheme();
@@ -43,10 +50,10 @@ export default function ResetPasswordScreen() {
     async function establishRecoverySession() {
       if (params.code) {
         // Only works on the phone that requested the reset (it holds the matching secret).
-        const { data, error: exchangeError } = await supabase.auth.exchangeCodeForSession(params.code);
-        if (!exchangeError && data.session) {
+        const { session: resetSession, error: exchangeError } = await exchangeResetCode(params.code);
+        if (!exchangeError && resetSession) {
           // This session may only set the new password: it never opens the app (auth-context.tsx).
-          await markResetSession(data.session);
+          await markResetSession(resetSession);
         } else {
           setError(
             "This reset link has expired, was already used, or was opened on a different phone. Request a new one from the app on this phone.",
