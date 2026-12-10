@@ -71,3 +71,15 @@ export function jwtSessionId(token: string): string | null {
     return null;
   }
 }
+
+/** UpVital is for people aged 16 and over (privacy policy, "Children"). Mirrored by
+ *  mobile/lib/profile-validation.ts. */
+export const MIN_AGE = 16;
+
+/** True when someone born on `ymd` (YYYY-MM-DD) hasn't turned MIN_AGE by `today` (YYYY-MM-DD). */
+export function isUnderMinAge(ymd: string, today: string): boolean {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const [ty, tm, td] = today.split("-").map(Number);
+  const age = ty - y - (tm < m || (tm === m && td < d) ? 1 : 0);
+  return age < MIN_AGE;
+}

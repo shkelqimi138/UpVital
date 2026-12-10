@@ -40,6 +40,9 @@ export function validatePersonalInfo(form: {
     if (when.getTime() > Date.now()) return "Your birthdate can't be in the future.";
     const years = (Date.now() - when.getTime()) / (365.25 * DAY_MS);
     if (years > 120) return "Please check your birthdate — that's over 120 years ago.";
+    if (isUnderMinAge(form.birthdate, new Date().toISOString().slice(0, 10))) {
+      return `UpVital is for people aged ${MIN_AGE} and over.`;
+    }
   }
   if (form.heightCm !== null) {
     const cm = form.heightCm;
@@ -104,4 +107,16 @@ export function validateGoals(form: {
     }
   }
   return null;
+}
+
+/** UpVital is for people aged 16 and over (privacy policy, "Children"). Mirrored by
+ *  backend/src/lib/validate.ts. */
+export const MIN_AGE = 16;
+
+/** True when someone born on `ymd` (YYYY-MM-DD) hasn't turned MIN_AGE by `today` (YYYY-MM-DD). */
+export function isUnderMinAge(ymd: string, today: string): boolean {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const [ty, tm, td] = today.split("-").map(Number);
+  const age = ty - y - (tm < m || (tm === m && td < d) ? 1 : 0);
+  return age < MIN_AGE;
 }

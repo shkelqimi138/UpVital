@@ -17,6 +17,7 @@ router.get("/export", requireAuth, async (req, res) => {
     personalRecords,
     templates,
     customExercises,
+    guestMerges,
   ] = await Promise.all([
     // Every profile field, so "Export my data" really is all of it (GDPR access / portability).
     pool.query(
@@ -81,6 +82,12 @@ router.get("/export", requireAuth, async (req, res) => {
        from exercises where user_id = $1 order by name`,
       [userId],
     ),
+    // Records of guests moved into this account (kept ~30 days so an interrupted move can finish).
+    pool.query(
+      `select guest_id, exercise_map, guest_profile, created_at
+       from guest_merges where account_id = $1 order by created_at`,
+      [userId],
+    ),
   ]);
 
   res.setHeader("Content-Disposition", 'attachment; filename="upvital-export.json"');
@@ -95,6 +102,7 @@ router.get("/export", requireAuth, async (req, res) => {
     personalRecords: personalRecords.rows,
     workoutTemplates: templates.rows,
     customExercises: customExercises.rows,
+    guestMerges: guestMerges.rows,
   });
 });
 

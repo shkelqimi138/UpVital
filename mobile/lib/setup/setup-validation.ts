@@ -1,8 +1,8 @@
 // Device defaults and input validation for the four first-launch setup steps.
-import { validatePersonalInfo } from "../profile-validation";
+import { MIN_AGE, validatePersonalInfo } from "../profile-validation";
 import { weightInputFromForm } from "../train/body-weight";
 import { localSessionDate } from "../train/session-format";
-import { feetInchesToCm, type HeightUnit, type WeightUnit } from "../units";
+import { feetInchesToCm, type HeightUnit, type TemperatureUnit, type WeightUnit } from "../units";
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -21,6 +21,12 @@ export function defaultSetupWeightUnit(locale: string): WeightUnit {
 
 export function setupHeightUnit(weight: WeightUnit): HeightUnit {
   return weight === "lb" ? "ftin" : "cm";
+}
+
+/** Pound regions also use °F, so picking lb gives the whole imperial set (Profile then says
+ *  "Imperial", not "Custom"). Energy stays kcal either way. */
+export function setupTemperatureUnit(weight: WeightUnit): TemperatureUnit {
+  return weight === "lb" ? "F" : "C";
 }
 
 export function setupWeightInput(weight: string, unit: WeightUnit, now: Date) {
@@ -49,8 +55,9 @@ export function setupHeightInput(fields: HeightFields, unit: HeightUnit): Result
 export function setupBirthdate(year: string, currentYear: number): Result<string> {
   const value = year.trim();
   const age = currentYear - Number(value);
-  if (!/^\d{4}$/.test(value) || age < 13 || age > 100) {
-    return { ok: false, error: `Enter a year from ${currentYear - 100} to ${currentYear - 13}.` };
+  // A January 1 date: anyone born in that year has turned MIN_AGE by now (server checks the same).
+  if (!/^\d{4}$/.test(value) || age < MIN_AGE || age > 100) {
+    return { ok: false, error: `Enter a year from ${currentYear - 100} to ${currentYear - MIN_AGE}.` };
   }
   return { ok: true, value: `${value}-01-01` };
 }

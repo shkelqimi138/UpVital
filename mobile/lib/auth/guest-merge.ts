@@ -13,7 +13,7 @@ import { DEFAULT_PREFERENCES } from "../preferences-core";
 import { forgetPreferences, readStoredPreferences, saveStoredPreferences } from "../preferences";
 import { getWorkoutOutbox, moveGuestPhoneData } from "../train/workout-sync";
 import { clearLiveDraft, loadLiveDraft } from "../train/live-storage";
-import type { HeightUnit, WeightUnit } from "../units";
+import { formatHeight, type HeightUnit, type TemperatureUnit, type WeightUnit } from "../units";
 import {
   bindGuestStashToAccount,
   guestsBlockingLogin,
@@ -38,7 +38,7 @@ const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 /** Profile values chosen during a Move, kept until they're saved to the account. */
 type PendingProfile = {
   patch: { heightCm?: number; birthdate?: string };
-  units?: { weight: WeightUnit; height: HeightUnit };
+  units?: { weight: WeightUnit; height: HeightUnit; temperature?: TemperatureUnit };
 };
 
 export type GuestStash = ResetGuest & {
@@ -305,7 +305,10 @@ export async function confirmDiscardWaitingWorkouts(error: PendingGuestLoginErro
             entries = keepGuestStash(entries, refreshed);
             await storage.write(entries);
             changed();
-            await deleteWithGuestToken(refreshed.accessToken);
+            // A fresh login that's still refused: keep the entry so the delete can be retried.
+            if (!(await deleteWithGuestToken(refreshed.accessToken))) {
+              throw new Error("Couldn't delete the waiting workouts. Please try again.");
+            }
           }
         }
         await discardGuestPhoneData(stash.guestId);
@@ -442,8 +445,12 @@ const FIELD_LABEL: Record<ProfileField, string> = {
   heightUnit: "height unit",
 };
 
-function show(field: ProfileField, value: string | number | null): string {
-  if (field === "heightCm") return `${value} cm`;
+function show(field: ProfileField, value: string | number | null, heightUnit: HeightUnit): string {
+  if (field === "heightCm" && typeof value === "number") {
+    // ft/in rounds to the inch: add cm so two close heights never look the same.
+    const cm = formatHeight(value, "cm");
+    return heightUnit === "cm" ? cm : `${formatHeight(value, heightUnit)} (${cm})`;
+  }
   if (field === "heightUnit") return value === "ftin" ? "ft/in" : "cm";
   if (field === "birthdate" && typeof value === "string") {
     const [y, m, d] = value.split("-").map(Number);
@@ -457,11 +464,16 @@ function show(field: ProfileField, value: string | number | null): string {
 }
 
 /** Resolves true for "This phone", false for "My account". */
-function choose(field: ProfileField, phone: string | number | null, account: string | number | null) {
+function choose(
+  field: ProfileField,
+  phone: string | number | null,
+  account: string | number | null,
+  heightUnit: HeightUnit,
+) {
   return new Promise<boolean>((resolve) => {
     Alert.alert(
       `Which ${FIELD_LABEL[field]} is right?`,
-      `This phone: ${show(field, phone)}\nYour account: ${show(field, account)}`,
+      `This phone: ${show(field, phone, heightUnit)}\nYour account: ${show(field, account, heightUnit)}`,
       [
         { text: "My account", onPress: () => resolve(false) },
         { text: "This phone", onPress: () => resolve(true) },
@@ -494,7 +506,11 @@ async function decideProfile(
   };
   const { fill, ask } = profileConflicts(guest, mine);
   const keepPhone = new Set<ProfileField>(Object.keys(fill) as ProfileField[]);
-  for (const field of ask) if (await choose(field, guest[field], mine[field])) keepPhone.add(field);
+  // Both heights in the unit this phone shows, so they can be compared at a glance.
+  const heightUnit = guestPrefs?.height ?? accountPrefs?.height ?? DEFAULT_PREFERENCES.height;
+  for (const field of ask) {
+    if (await choose(field, guest[field], mine[field], heightUnit)) keepPhone.add(field);
+  }
 
   const pending: PendingProfile = { patch: {} };
   if (keepPhone.has("heightCm") && guest.heightCm !== null) pending.patch.heightCm = guest.heightCm;
@@ -504,6 +520,8 @@ async function decideProfile(
     pending.units = {
       weight: keepPhone.has("weightUnit") ? guestPrefs.weight : base.weight,
       height: keepPhone.has("heightUnit") ? guestPrefs.height : base.height,
+      // An account with no units on this phone takes the guest's set, so lb + ft/in keeps its °F.
+      ...(accountPrefs ? {} : { temperature: guestPrefs.temperature }),
     };
   }
   return Object.keys(pending.patch).length || pending.units ? pending : null;
@@ -518,11 +536,12 @@ async function keepUnitsIfAccountHasNone(guestId: string, accountId: string): Pr
     ...DEFAULT_PREFERENCES,
     weight: guestPrefs.weight,
     height: guestPrefs.height,
+    temperature: guestPrefs.temperature,
   });
 }
 
 /** Saves the chosen values, only as `accountId` (the request fails if another account is signed
- *  in): only the two units change in the preferences, nothing else. */
+ *  in): only the units change in the preferences, nothing else. */
 async function applyProfile(accountId: string, pending: PendingProfile): Promise<void> {
   if (Object.keys(pending.patch).length) {
     await apiSend("PATCH", "/profile", pending.patch, { userId: accountId });

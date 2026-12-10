@@ -70,9 +70,24 @@ export default function LoginScreen() {
     if (params.reset === "1") setNotice("Password updated. Log in with your new password.");
   }, [params.reset, setNotice]);
 
+  // The "waiting to move" error is about the account typed: it goes once the email or password
+  // is edited (e.g. to switch accounts).
+  const blockedError = useRef(false);
+  // The form as it is now (a running login only sees the values from when it started), and the
+  // login as of the latest render, so a retry uses what's on screen at that moment.
+  const form = useRef({ email, password });
+  form.current = { email, password };
+  const latestLogin = useRef<() => Promise<void>>(async () => {});
+  function clearBlockedError() {
+    if (!blockedError.current) return;
+    blockedError.current = false;
+    setError(null);
+  }
+
   async function handleLogin() {
     if (loading) return;
     setError(null);
+    blockedError.current = false;
     setNotice(null);
     setUnconfirmed(false);
 
@@ -109,8 +124,18 @@ export default function LoginScreen() {
       });
     } catch (err) {
       if (err instanceof PendingGuestLoginError) {
-        setError(await confirmDiscardWaitingWorkouts(err));
+        const stillBlocked = await confirmDiscardWaitingWorkouts(err);
         setLoading(false);
+        if (stillBlocked === null) {
+          // Removed: log in again with what the form holds now (fresh captcha), no second tap,
+          // unless the screen was left.
+          if (!screenActive.current) return;
+          return void latestLogin.current();
+        }
+        // Edited while the question was open: the error is about the old account, so drop it.
+        if (form.current.email !== email || form.current.password !== password) return;
+        blockedError.current = true;
+        setError(stillBlocked);
         return;
       }
       setLoading(false);
@@ -127,6 +152,8 @@ export default function LoginScreen() {
       setError(authErrorMessage(signInError));
     }
   }
+
+  latestLogin.current = handleLogin;
 
   async function handleResend() {
     setError(null);
@@ -167,6 +194,7 @@ export default function LoginScreen() {
     if (loading) return;
     setLoading(true);
     setError(null);
+    blockedError.current = false;
     setNotice(null);
     try {
       const credential = await AppleAuthentication.signInAsync({
@@ -190,7 +218,14 @@ export default function LoginScreen() {
     } catch (err: any) {
       // The user tapping Cancel isn't an error worth showing.
       if (err instanceof PendingGuestLoginError) {
-        setError(await confirmDiscardWaitingWorkouts(err));
+        const stillBlocked = await confirmDiscardWaitingWorkouts(err);
+        // Apple needs a fresh approval, so the sign-in can't carry on by itself.
+        if (stillBlocked === null)
+          setNotice("The waiting workouts were removed. Tap Sign in with Apple again.");
+        else {
+          blockedError.current = true;
+          setError(stillBlocked);
+        }
       } else if (err?.code !== "ERR_REQUEST_CANCELED") {
         setError(authErrorMessage(err));
       }
@@ -225,6 +260,7 @@ export default function LoginScreen() {
                 onChangeText={(t) => {
                   setEmail(t);
                   if (emailError) setEmailError(null);
+                  clearBlockedError();
                 }}
               />
               <FieldError message={emailError} />
@@ -242,7 +278,10 @@ export default function LoginScreen() {
                 returnKeyType="go"
                 onSubmitEditing={handleLogin}
                 value={password}
-                onChangeText={setPassword}
+                onChangeText={(t) => {
+                  setPassword(t);
+                  clearBlockedError();
+                }}
               />
             </View>
 

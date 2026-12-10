@@ -2,6 +2,7 @@
 import { Router } from "express";
 import { pool } from "../db";
 import { ACCOUNT_REQUIRED, ACCOUNT_REQUIRED_MESSAGE } from "../lib/guest";
+import { isUnderMinAge, MIN_AGE } from "../lib/validate";
 import { requireAuth } from "../middleware/auth";
 
 const router = Router();
@@ -116,6 +117,16 @@ router.patch("/profile", requireAuth, async (req, res) => {
   }
   if (hasBirthdate && body.birthdate !== null && !/^\d{4}-\d{2}-\d{2}$/.test(body.birthdate)) {
     res.status(400).json({ error: "birthdate must be 'YYYY-MM-DD' or null" });
+    return;
+  }
+  // Checked against today in UTC+14, the earliest calendar date anywhere, so nobody is refused on
+  // their 16th birthday because of time zones.
+  if (
+    hasBirthdate &&
+    body.birthdate !== null &&
+    isUnderMinAge(body.birthdate, new Date(Date.now() + 14 * 3_600_000).toISOString().slice(0, 10))
+  ) {
+    res.status(400).json({ error: `UpVital is for people aged ${MIN_AGE} and over.` });
     return;
   }
   if (hasTimezone && !isValidTimezone(body.timezone)) {

@@ -2,7 +2,7 @@
 // Run with `npm test` (backend) — pure functions, no DB, no network.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { canonicalEmail, isApnsDeviceToken, isYmd, jwtSessionId } from "./validate";
+import { canonicalEmail, isApnsDeviceToken, isUnderMinAge, isYmd, jwtSessionId } from "./validate";
 
 describe("isYmd", () => {
   it("accepts a real calendar day in YYYY-MM-DD form", () => {
@@ -74,5 +74,14 @@ describe("jwtSessionId", () => {
     assert.equal(jwtSessionId(jwt({ session_id: "nope" })), null);
     assert.equal(jwtSessionId("not-a-jwt"), null);
     assert.equal(jwtSessionId("a.%%%.c"), null);
+  });
+});
+
+describe("isUnderMinAge", () => {
+  it("turns 16 on the birthday itself", () => {
+    assert.equal(isUnderMinAge("2010-12-10", "2026-12-09"), true);
+    assert.equal(isUnderMinAge("2010-12-10", "2026-12-10"), false);
+    assert.equal(isUnderMinAge("2010-01-01", "2026-01-01"), false);
+    assert.equal(isUnderMinAge("1990-06-01", "2026-12-10"), false);
   });
 });

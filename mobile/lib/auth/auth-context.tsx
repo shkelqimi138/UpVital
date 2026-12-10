@@ -3,6 +3,7 @@
 import type { Session } from "@supabase/supabase-js";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { AppState } from "react-native";
+import { registerIfAllowed } from "../push";
 import { jwtSessionId } from "./jwt";
 import { cancelRecoverySession, type ResetGuest } from "./reset-cancel";
 import { readResetSessionId, writeResetSessionId } from "./reset-session";
@@ -93,6 +94,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (state === "active") {
         supabase.auth.startAutoRefresh();
         void refreshPendingUpgrade();
+        // Notifications may have been allowed in iOS Settings meanwhile (accounts only).
+        void supabase.auth.getSession().then(({ data }) => {
+          if (data.session && !data.session.user.is_anonymous) registerIfAllowed().catch(() => {});
+        });
       } else supabase.auth.stopAutoRefresh();
     });
     return () => sub.remove();

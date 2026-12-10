@@ -26,6 +26,7 @@ import {
   setupBirthdate,
   setupHeightInput,
   setupHeightUnit,
+  setupTemperatureUnit,
   setupWeightInput,
 } from "../../lib/setup/setup-validation";
 import { spacing, typography, useTheme } from "../../lib/theme";
@@ -122,6 +123,7 @@ function SetupForm({ userId }: { userId: string }) {
           await loadPreferences(userId);
           setPreference("weight", unit);
           setPreference("height", heightUnit);
+          setPreference("temperature", setupTemperatureUnit(unit));
         },
       },
     ];
