@@ -1,6 +1,6 @@
-// Profile → Apple Health: connect (explanation sheet with the history choice first, then iOS's
-// own prompt), sync now, import the full history after a "Last 60 days" connect, disconnect.
-import { useEffect, useRef, useState } from "react";
+// Profile → Apple Health: manage sync, history and disconnection. Connect starts on Health.
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Platform, StyleSheet, Text, View } from "react-native";
 import {
   FormCard,
@@ -10,18 +10,13 @@ import {
   ProfilePage,
   TextButton,
 } from "../../components/profile/form";
-import { HealthPermissionModal } from "../../components/ui/HealthPermissionModal";
 import { Icon } from "../../components/ui/Icon";
 import { useAnnouncedState, useScreenActiveRef } from "../../lib/hooks/announce";
 import { friendlyMessage } from "../../lib/api/client";
-import { getProfile, updateProfile } from "../../lib/api/profile";
-import { registerHealthBackgroundTask } from "../../lib/health/background-task";
 import {
   canImportFullHistory,
-  connectAppleHealth,
   disconnectAppleHealth,
   getLastSyncedAt,
-  type HistoryChoice,
   importFullHistory,
   isConnected,
   isHistoryImporting,
@@ -31,16 +26,13 @@ import {
 import { data as dataColors, spacing, typography, useTheme } from "../../lib/theme";
 
 export default function AppleHealthScreen() {
+  const router = useRouter();
   const { colors, textColor } = useTheme();
   // Form messages are spoken to VoiceOver while this screen is on display.
   const screenActive = useScreenActiveRef();
   // null until the stored state is read — so a connected user never sees (and taps) "Connect".
   const [healthConnected, setHealthConnected] = useState<boolean | null>(null);
   const [lastSynced, setLastSynced] = useState<Date | null>(null);
-  const [connecting, setConnecting] = useState(false);
-  const [connectError, setConnectError] = useAnnouncedState(screenActive);
-  // Shows the pre-permission explanation before iOS's own HealthKit sheet.
-  const [healthIntroVisible, setHealthIntroVisible] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useAnnouncedState(screenActive);
   // "Import full history" — offered once a "Last 60 days" connect has finished importing.
@@ -49,23 +41,28 @@ export default function AppleHealthScreen() {
   const [historyMsg, setHistoryMsg] = useAnnouncedState(screenActive);
   // Older history still importing — shown as a status line (it only moves while the app is open).
   const [historyImporting, setHistoryImporting] = useState(false);
-  // The account's AI insights & Coach setting, so the connect sheet's switch starts from it.
-  const [aiConsent, setAiConsent] = useState(false);
-
   async function refreshHistoryState() {
     setHistoryImporting(await isHistoryImporting());
     setCanImportFull(await canImportFullHistory());
   }
 
-  useEffect(() => {
-    isConnected().then(setHealthConnected);
-    getLastSyncedAt().then(setLastSynced);
-    void refreshHistoryState();
-    getProfile().then(
-      (profile) => setAiConsent(profile.aiConsent === true),
-      () => {},
-    );
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      let focused = true;
+      Promise.all([isConnected(), getLastSyncedAt(), isHistoryImporting(), canImportFullHistory()])
+        .then(([connected, last, importing, canImport]) => {
+          if (!focused) return;
+          setHealthConnected(connected);
+          setLastSynced(last);
+          setHistoryImporting(importing);
+          setCanImportFull(canImport);
+        })
+        .catch(() => {});
+      return () => {
+        focused = false;
+      };
+    }, []),
+  );
 
   // Joins the sync in progress (or starts one) and keeps this page in step with it: the button
   // spins while it runs, then "Last synced" and the history status update by themselves.
@@ -110,30 +107,6 @@ export default function AppleHealthScreen() {
     return () => clearInterval(timer);
   }, [historyImporting]);
 
-  async function handleConnect(history: HistoryChoice, aiChoice: boolean | null) {
-    setConnectError(null);
-    setConnecting(true);
-    try {
-      // Returns once iOS access is granted; the import itself runs on (followed below).
-      await connectAppleHealth(history);
-      // Only if the switch was changed on the sheet. Best-effort: if this save fails, the setting
-      // stays as it was and can be changed in Profile.
-      if (aiChoice !== null) {
-        setAiConsent(aiChoice);
-        void updateProfile({ aiConsent: aiChoice }).catch(() => {});
-      }
-      await registerHealthBackgroundTask();
-      setHealthConnected(true);
-      setHealthIntroVisible(false);
-      void refreshHistoryState();
-      void followSync();
-    } catch (err) {
-      setConnectError(friendlyMessage(err));
-    } finally {
-      setConnecting(false);
-    }
-  }
-
   // Asks first, like the Delete buttons — a stray tap shouldn't stop syncing.
   function confirmDisconnect() {
     Alert.alert(
@@ -164,7 +137,6 @@ export default function AppleHealthScreen() {
 
   async function handleDisconnect() {
     setSyncError(null);
-    setConnectError(null);
     try {
       await disconnectAppleHealth();
     } catch (err) {
@@ -219,25 +191,8 @@ export default function AppleHealthScreen() {
         </>
       ) : (
         <>
-          <Hint>Connect Apple Health so UpVital can calculate your daily scores.</Hint>
-          <PrimaryButton
-            label="Connect Apple Health"
-            onPress={() => {
-              setConnectError(null);
-              setHealthIntroVisible(true);
-            }}
-          />
-          <HealthPermissionModal
-            visible={healthIntroVisible}
-            connecting={connecting}
-            error={connectError}
-            aiConsentInitial={aiConsent}
-            onConnect={handleConnect}
-            onCancel={() => {
-              setConnectError(null);
-              setHealthIntroVisible(false);
-            }}
-          />
+          <Hint>You can connect Apple Health from the Health tab.</Hint>
+          <PrimaryButton label="Go to Health" onPress={() => router.navigate("/(tabs)/health")} />
         </>
       )}
     </ProfilePage>

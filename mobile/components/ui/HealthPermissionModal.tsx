@@ -36,12 +36,13 @@ const HISTORY_OPTIONS: { value: HistoryChoice; label: string }[] = [
 
 // What Upvital reads and why — the "pre-permission" explanation shown BEFORE iOS's own
 // HealthKit sheet, so the native prompt isn't the first time the user hears what we want or
-// why. Presentation only: the caller (Profile → Apple Health) owns the connect call and its
+// why. Presentation only: the Health tab owns the connect call and its
 // busy/error state, so the same flow updates the connected UI in place.
 const READS: { icon: IconName; title: string; detail: string }[] = [
   { icon: "moon", title: "Sleep, heart rate & HRV", detail: "power your Recovery, Sleep and Stress scores." },
   { icon: "footprints", title: "Steps, workouts & energy", detail: "track your activity and daily strain." },
   { icon: "percent", title: "Weight & body composition", detail: "estimate body fat and biological age." },
+  { icon: "heart", title: "Height & date of birth", detail: "help fill in your UpVital profile." },
 ];
 
 const REASSURANCE: { icon: IconName; text: string }[] = [

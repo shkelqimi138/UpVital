@@ -1,7 +1,9 @@
-// Apple HealthKit adapter (@kingstinct/react-native-healthkit) implementing HealthAdapter: reads samples, workouts, and date of birth.
+// Apple HealthKit adapter for sync and reading the personal details checked on the Health tab.
 import {
+  AuthorizationRequestStatus,
   configureBackgroundTypes,
   getDateOfBirthAsync,
+  getRequestStatusForAuthorization,
   isHealthDataAvailable,
   queryCategorySamples,
   queryCategorySamplesWithAnchor,
@@ -14,6 +16,7 @@ import {
   UpdateFrequency,
   WorkoutActivityType,
 } from "@kingstinct/react-native-healthkit";
+import { localSessionDate } from "../train/session-format";
 import type {
   CategoryTypeIdentifier,
   ObjectTypeIdentifier,
@@ -28,6 +31,7 @@ import type { CommonHealthSample, CommonWorkout, HealthAdapter, SyncAnchors } fr
 
 const SLEEP: CategoryTypeIdentifier = "HKCategoryTypeIdentifierSleepAnalysis";
 const WORKOUTS = "HKWorkoutTypeIdentifier";
+const HEIGHT = "HKQuantityTypeIdentifierHeight";
 
 // Quantity types we read, with the HealthKit unit to request and the unit label we
 // persist (kept identical to what the scoring backend was calibrated against).
@@ -84,6 +88,7 @@ const READ_PERMISSIONS: ObjectTypeIdentifier[] = [
   SLEEP,
   ...QUANTITIES.map((q) => q.id),
   WORKOUTS as ObjectTypeIdentifier,
+  HEIGHT,
   "HKCharacteristicTypeIdentifierDateOfBirth" as ObjectTypeIdentifier,
 ];
 
@@ -282,13 +287,26 @@ async function fetchChanges(
 
 async function fetchDateOfBirth(): Promise<string | null> {
   const dob = await getDateOfBirthAsync();
-  return dob ? dob.toISOString().slice(0, 10) : null;
+  return dob ? localSessionDate(dob) : null;
+}
+
+function heightPermissionStatus() {
+  return getRequestStatusForAuthorization({ toRead: [HEIGHT] });
+}
+
+async function fetchHeightCm(): Promise<number | null> {
+  if ((await heightPermissionStatus()) !== AuthorizationRequestStatus.unnecessary) return null;
+  const [latest] = await queryQuantitySamples(HEIGHT, { unit: "cm", limit: 1, ascending: false });
+  return latest?.quantity ?? null;
 }
 
 export const healthKitAdapter: HealthAdapter = {
   // isHealthDataAvailable() is synchronous in this library; wrap to satisfy the adapter.
   isAvailable: async () => isHealthDataAvailable(),
   requestPermissions,
+  needsHeightPermission: async () =>
+    (await heightPermissionStatus()) === AuthorizationRequestStatus.shouldRequest,
+  fetchHeightCm,
   fetchSamples,
   fetchWorkouts,
   fetchChanges,

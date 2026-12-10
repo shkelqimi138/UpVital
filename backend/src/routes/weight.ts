@@ -1,11 +1,12 @@
 // API routes for body weight: GET /weight lists entries from Apple Health AND entries logged by hand
 // (data_source 'manual'); POST /weight logs one by hand; DELETE /weight/:id removes a manual one.
 // Manual logging came back with the gym tracker (2026-11-30) so free users without Apple Health can
-// track their weight; Apple Health entries can't be deleted here. A POST may carry the app's
-// clientId, so retrying the same save doesn't log the weight twice.
+// track their weight. A Health conflict choice hides the unchosen row without deleting the source
+// sample. A POST may carry the app's clientId, so retrying the same save doesn't log it twice.
 import { Router } from "express";
 import { pool } from "../db";
-import { requireAuth } from "../middleware/auth";
+import { canHideWeight } from "../lib/health-weight";
+import { requireAccount, requireAuth } from "../middleware/auth";
 import { isUuid } from "../lib/validate";
 import { parseBodyWeightInput } from "../lib/training";
 import { logManualWeight } from "../lib/weight-store";
@@ -34,13 +35,97 @@ router.get("/weight", requireAuth, async (req, res) => {
   const result = await pool.query(
     `select id, value::float as value, unit, start_date as date, data_source
      from raw_health_samples
-     where user_id = $1 and sample_type = 'weight'
+     where user_id = $1 and sample_type = 'weight' and not weight_hidden
        ${days !== undefined ? "and start_date >= now() - make_interval(days => $2)" : ""}
      order by start_date desc
      ${filter}`,
     params,
   );
   res.json({ entries: result.rows });
+});
+
+router.post("/weight/health-choice", requireAccount, async (req, res) => {
+  const { keepId, hideId, timeZone } = req.body ?? {};
+  if (!isUuid(keepId) || !isUuid(hideId) || keepId === hideId || typeof timeZone !== "string") {
+    res.status(400).json({ error: "Choose which weigh-in to keep." });
+    return;
+  }
+  let day: Intl.DateTimeFormat;
+  try {
+    day = new Intl.DateTimeFormat("en-CA", { timeZone, dateStyle: "short" });
+  } catch {
+    res.status(400).json({ error: "The weigh-in timezone is invalid." });
+    return;
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    // Lock both rows in a consistent order so overlapping choices cannot hide both entries.
+    const result = await client.query<{
+      id: string;
+      data_source: string;
+      value: number;
+      unit: string;
+      start_date: Date;
+      weight_hidden: boolean;
+    }>(
+      `select id, data_source, value::float, unit, start_date, weight_hidden
+       from raw_health_samples
+       where user_id = $1 and id in ($2, $3) and sample_type = 'weight'
+         and data_source in ('manual', 'healthkit') and value > 0 and unit in ('kg', 'lb')
+       order by id for update`,
+      [req.userId, keepId, hideId],
+    );
+    const keep = result.rows.find((entry) => entry.id === keepId.toLowerCase());
+    const hide = result.rows.find((entry) => entry.id === hideId.toLowerCase());
+    if (
+      !keep ||
+      !hide ||
+      keep.weight_hidden ||
+      !Number.isFinite(keep.value) ||
+      !Number.isFinite(hide.value) ||
+      keep.data_source === hide.data_source ||
+      day.format(keep.start_date) !== day.format(hide.start_date) ||
+      !canHideWeight(hide, [keep])
+    ) {
+      await client.query("rollback");
+      res.status(409).json({ error: "Those weigh-ins changed. Review the latest entries." });
+      return;
+    }
+    if (!hide.weight_hidden) {
+      // Read again after acquiring the locks so a Health upload committed while we waited
+      // can invalidate the choice. Bound the indexed scan first, then use the same local-day
+      // test as the selected pair, including across midnight and clock changes.
+      const opposite = await client.query<{ value: number; unit: string; start_date: Date }>(
+        `select value::float, unit, start_date from raw_health_samples
+         where user_id = $1 and sample_type = 'weight' and data_source = $2
+           and not weight_hidden and value > 0 and unit in ('kg', 'lb')
+           and start_date between $3::timestamptz - interval '48 hours'
+                              and $3::timestamptz + interval '48 hours'`,
+        [req.userId, keep.data_source, hide.start_date],
+      );
+      const localDay = day.format(hide.start_date);
+      if (
+        !canHideWeight(
+          hide,
+          opposite.rows.filter((entry) => day.format(entry.start_date) === localDay),
+        )
+      ) {
+        await client.query("rollback");
+        res.status(409).json({ error: "Those weigh-ins changed. Review the latest entries." });
+        return;
+      }
+      await client.query("update raw_health_samples set weight_hidden = true where id = $1", [hideId]);
+    }
+    await client.query("commit");
+    res.sendStatus(204);
+  } catch (err) {
+    await client.query("rollback");
+    throw err;
+  } finally {
+    client.release();
+  }
 });
 
 router.post("/weight", requireAuth, async (req, res) => {
