@@ -160,6 +160,39 @@ const ACCEPTED = [
       "in CI) has no braces, and none of it is bundled into the app. The fix is only in 14.0.6+, a " +
       "major these Expo packages (^13) don't accept.",
   },
+  {
+    url: "https://github.com/advisories/GHSA-4x64-245j-54h4",
+    package: "css-what",
+    version: "6.2.2",
+    onlyRequiredBy: ["css-select"],
+    reviewBy: "2027-03-01",
+    note:
+      "Raw CSS delimiters re-emitted in selectors (CSS injection). Only react-native-svg's CSS helpers (SvgCss, SvgCssUri, SvgWithCss) parse CSS through " +
+      "css-select; the app doesn't use them, and its SVGs are its own. The fix is only in 8.1.0+, " +
+      "which is ESM-only and outside css-select 5's range (^6.1.0).",
+  },
+  {
+    url: "https://github.com/advisories/GHSA-2xp8-p559-r942",
+    package: "css-what",
+    version: "6.2.2",
+    onlyRequiredBy: ["css-select"],
+    reviewBy: "2027-03-01",
+    note:
+      "Deeply nested selectors overflow the parser's call stack. Only react-native-svg's CSS helpers (SvgCss, SvgCssUri, SvgWithCss) parse CSS through " +
+      "css-select; the app doesn't use them, and its SVGs are its own. The fix is only in 8.1.0+, " +
+      "which is ESM-only and outside css-select 5's range (^6.1.0).",
+  },
+  {
+    url: "https://github.com/advisories/GHSA-9j36-46c5-8qff",
+    package: "css-what",
+    version: "6.2.2",
+    onlyRequiredBy: ["css-select"],
+    reviewBy: "2027-03-01",
+    note:
+      "Serializing deeply nested selector ASTs exhausts the call stack. Only react-native-svg's CSS helpers (SvgCss, SvgCssUri, SvgWithCss) parse CSS through " +
+      "css-select; the app doesn't use them, and its SVGs are its own. The fix is only in 8.1.0+, " +
+      "which is ESM-only and outside css-select 5's range (^6.1.0).",
+  },
 ];
 
 // `npm audit` exits non-zero when it finds anything, so capture rather than throw.
