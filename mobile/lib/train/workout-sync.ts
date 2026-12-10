@@ -6,11 +6,17 @@ import { AppState } from "react-native";
 import { ApiError } from "../api/client";
 import { getWorkoutWriteVersion, saveWorkout } from "../api/training-sessions";
 import { useAuth } from "../auth/auth-context";
-import { clearLiveDraft } from "./live-storage";
+import { clearLiveDraft, loadLiveDraft, saveLiveDraft } from "./live-storage";
 import { workoutSaveErrorAction } from "./workout-save-errors";
+import { draftForAccount, entriesForAccount, type MergeVersions } from "../auth/guest-merge-rules";
+import { elapsedSeconds } from "./live-draft";
+import { sessionInputFromForm } from "./session-form";
+
 import { EMPTY_OUTBOX, WorkoutOutbox, type WorkoutSave } from "./workout-outbox";
 
 const RETRY_MS = 15_000;
+/** The server's longest session (training_sessions.duration_seconds). */
+const MAX_SESSION_SECONDS = 86_400;
 const outboxes = new Map<string, WorkoutOutbox>();
 
 export function getWorkoutOutbox(userId: string): WorkoutOutbox {
@@ -63,6 +69,61 @@ export function getWorkoutOutbox(userId: string): WorkoutOutbox {
   });
   outboxes.set(userId, outbox);
   return outbox;
+}
+
+/** After a guest is merged into an account (Phase 4b): its workouts still waiting to upload move
+ *  to the account's queue, pointed at the account's exercises, and upload as the account. The
+ *  guest's copy is only cleared once the account's queue has them. A workout in progress moves
+ *  too; if the account already has one on this phone, the guest's is queued as a finished workout
+ *  instead (or, when it can't be finished, waits until the account's is done). Throws (nothing
+ *  cleared) when the hand-over fails. */
+export async function moveGuestPhoneData(
+  guestId: string,
+  accountId: string,
+  exerciseMap: Readonly<Record<string, string>>,
+  versions: MergeVersions = {},
+): Promise<void> {
+  const account = getWorkoutOutbox(accountId);
+  const guest = getWorkoutOutbox(guestId);
+  await guest.load();
+  const entries = entriesForAccount(guest.getSnapshot().entries, exerciseMap, versions);
+
+  const draft = await loadLiveDraft(guestId);
+  const moved = draft ? draftForAccount(draft, exerciseMap) : null;
+  if (moved && (await loadLiveDraft(accountId))) {
+    const result = sessionInputFromForm(moved.form, moved.unit, {
+      durationSeconds: Math.min(elapsedSeconds(moved), MAX_SESSION_SECONDS),
+    });
+    // One that can't be saved as finished stays with the guest (moving it would lose it) until
+    // the account's own workout is done.
+    if (!result.ok) {
+      throw new Error(
+        "Finish or discard the workout you have in progress, then tap Try again to move this phone's workouts.",
+      );
+    }
+    entries.push({
+      save: {
+        kind: "session",
+        clientId: moved.clientId,
+        name: result.value.name,
+        templateId: result.value.templateId ?? null,
+        startedAt: moved.startedAt,
+        input: { ...result.value, source: "live" },
+      },
+      ...(versions.accountWriteVersion === undefined ? {} : { writeVersion: versions.accountWriteVersion }),
+    });
+  } else if (moved) {
+    await saveLiveDraft(accountId, moved);
+    if ((await loadLiveDraft(accountId))?.clientId !== moved.clientId) {
+      throw new Error("Couldn't move this phone's workout in progress. Please try again.");
+    }
+  }
+
+  if (entries.length && !(await account.adopt(entries))) {
+    throw new Error("Couldn't move this phone's unsent workouts. Please try again.");
+  }
+  await guest.discard();
+  if (draft) await clearLiveDraft(guestId, draft.clientId);
 }
 
 const emptySnapshot = () => EMPTY_OUTBOX;

@@ -2,10 +2,19 @@
 import { Router } from "express";
 import { pool } from "../db";
 import { supabaseAdmin } from "../supabase";
-import { requireAuth } from "../middleware/auth";
+import { requireAccount, requireAuth } from "../middleware/auth";
 import { canonicalEmail } from "../lib/validate";
 import { revokeAppleSignIn } from "../lib/apple-revoke";
-import { lockWorkoutWrites } from "../lib/training-store";
+import { inTransaction, lockWorkoutWrites, RequestError } from "../lib/training-store";
+import {
+  checkMergeSource,
+  parseGuestId,
+  parseGuestToken,
+  unverifiedSub,
+  wantsDiscard,
+  wantsOnlyIfEmpty,
+} from "../lib/merge-guest";
+import { findMergeReceipt, hasSavedData, mergeOrDiscardGuest } from "../lib/merge-guest-store";
 
 const router = Router();
 
@@ -102,8 +111,15 @@ router.delete("/account", requireAuth, async (req, res) => {
       : null;
   if (req.isGuest) {
     try {
-      const { error } = await supabaseAdmin.auth.admin.deleteUser(req.userId!);
-      if (error) throw error;
+      // Only while it's still a guest: if its sign-up was confirmed since the request began, this
+      // is now a real account and must go through the email check below.
+      const { rowCount } = await pool.query("delete from auth.users where id = $1 and is_anonymous", [
+        req.userId!,
+      ]);
+      if (!rowCount) {
+        res.status(409).json({ error: "Your account was just signed up. Reopen the app and try again." });
+        return;
+      }
       res.json({ ok: true });
     } catch (err) {
       console.error("[account] guest delete failed:", err);
@@ -195,6 +211,80 @@ router.post("/account/notify-password-change", requireAuth, async (req, res) => 
     console.error("[account] notify-password-change failed:", err);
   }
   res.json({ ok: true });
+});
+
+// Whether this account has any gym data or weigh-ins. A guest calls it before logging in to an
+// existing account, so the app only asks "Move this phone's workouts?" when there's something to move.
+router.get("/account/has-data", requireAuth, async (req, res) => {
+  try {
+    res.json({ hasData: await hasSavedData(pool, req.userId!) });
+  } catch (err) {
+    console.error("[account] has-data failed:", err);
+    res.status(500).json({ error: "Could not check your data. Please try again." });
+  }
+});
+
+// Moves a guest's workouts, templates, PRs and weigh-ins into the account the app has just logged
+// in to (Phase 4b: the guest's email or Apple ID already had an account), then deletes the guest.
+// The caller is the account; the guest's own access token, which the app kept, proves the guest
+// is theirs. Body: { guestAccessToken, guestId, discard?, onlyIfEmpty? }.
+//  - discard: delete the guest instead ("Don't move"); with onlyIfEmpty only if it saved nothing.
+//  - A guest that's already gone answers the receipt of its merge into this account (a retry
+//    after a lost reply), or { merged: false }. guestId finds that receipt when the token can't.
+router.post("/account/merge-guest", requireAccount, async (req, res) => {
+  const accountId = req.userId!;
+  const token = parseGuestToken(req.body);
+  const claimedGuestId = parseGuestId(req.body) ?? (token ? unverifiedSub(token) : null);
+
+  async function answerFromReceipt(guestId = claimedGuestId, confirmedGone = false) {
+    const receipt = guestId ? await findMergeReceipt(guestId, accountId) : null;
+    if (receipt) res.json({ merged: true, alreadyMerged: true, ...receipt });
+    else res.json({ merged: false, ...(confirmedGone && wantsDiscard(req.body) ? { discarded: true } : {}) });
+  }
+
+  try {
+    if (!token) {
+      if (!claimedGuestId) {
+        res.status(400).json({ error: "Missing guest session.", code: "guest_session_invalid" });
+        return;
+      }
+      await answerFromReceipt();
+      return;
+    }
+    const { data, error } = await supabaseAdmin.auth.getUser(token);
+    if (error || !data.user) {
+      if (error?.code === "user_not_found") {
+        const verifiedGuestId = unverifiedSub(token);
+        await answerFromReceipt(verifiedGuestId, !!verifiedGuestId);
+        return;
+      }
+      // Usually an expired token: the app refreshes the guest session and tries again.
+      res.status(400).json({ error: "The guest session has expired.", code: "guest_session_invalid" });
+      return;
+    }
+    if (checkMergeSource(data.user, accountId) !== "ok") {
+      res.status(400).json({ error: "Only a guest can be moved into this account.", code: "not_a_guest" });
+      return;
+    }
+
+    const outcome = await inTransaction((client) =>
+      mergeOrDiscardGuest(client, data.user.id, accountId, {
+        discard: wantsDiscard(req.body),
+        onlyIfEmpty: wantsOnlyIfEmpty(req.body),
+      }),
+    );
+    if (outcome.kind === "gone") await answerFromReceipt(data.user.id, true);
+    else if (outcome.kind === "kept") res.json({ merged: false, discarded: false, hasData: true });
+    else if (outcome.kind === "discarded") res.json({ merged: false, discarded: true });
+    else res.json({ merged: true, counts: outcome.counts, ...outcome.receipt });
+  } catch (err) {
+    if (err instanceof RequestError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    console.error("[account] merge-guest failed:", err);
+    res.status(500).json({ error: "Could not move your workouts. Please try again." });
+  }
 });
 
 export default router;

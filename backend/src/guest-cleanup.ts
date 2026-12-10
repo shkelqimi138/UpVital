@@ -63,5 +63,9 @@ export async function deleteIdleGuests(now = new Date()): Promise<number> {
   }
   if (deleted)
     console.log(`[guests] deleted ${deleted} guest account(s) idle for ${GUEST_IDLE_MONTHS}+ months`);
+  // Merge receipts (routes/account.ts) only matter for a retry right after a merge.
+  await pool
+    .query(`delete from guest_merges where created_at < now() - interval '30 days'`)
+    .catch((error) => console.error("[guests] could not clear old merge receipts:", error));
   return deleted;
 }

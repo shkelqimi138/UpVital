@@ -267,6 +267,16 @@ export class WorkoutOutbox {
     }
   }
 
+  /** Adds workouts moved over from another account on this phone (a guest merged into this
+   * account, Phase 4b). Ones already queued here (same client id) are skipped. */
+  adopt(entries: readonly Entry[]): Promise<boolean> {
+    return this.change(this.generation, (current) => {
+      const queued = new Set(current.map(({ save }) => save.clientId));
+      const added = entries.filter(({ save }) => !queued.has(save.clientId));
+      return added.length ? [...current, ...added] : current;
+    });
+  }
+
   /** Drops the queue on this phone only, without asking the server: for an account that's
    * already confirmed deleted. */
   discard(): Promise<void> {

@@ -4,8 +4,9 @@ import type { Session } from "@supabase/supabase-js";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { AppState } from "react-native";
 import { jwtSessionId } from "./jwt";
+import { cancelRecoverySession, type ResetGuest } from "./reset-cancel";
 import { readResetSessionId, writeResetSessionId } from "./reset-session";
-import { supabase } from "./supabase";
+import { saveOfflineGuestSession, supabase } from "./supabase";
 
 type AuthContextValue = {
   session: Session | null;
@@ -18,6 +19,7 @@ type AuthContextValue = {
   isGuest: boolean;
   /** reset-password.tsx marks the session its reset link created. */
   markResetSession: (session: Session) => Promise<void>;
+  cancelReset: (guest?: ResetGuest) => Promise<boolean>;
 };
 
 const AuthContext = createContext<AuthContextValue>({
@@ -26,7 +28,19 @@ const AuthContext = createContext<AuthContextValue>({
   signedIn: false,
   isGuest: false,
   markResetSession: async () => {},
+  cancelReset: async () => false,
 });
+
+/**
+ * A guest that added an email (Phase 4b) stays a guest in this phone's token until it refreshes.
+ * Once the link is confirmed (on this phone or elsewhere), a refresh makes it a normal account
+ * right away: Health and Coach unlock without waiting for the hourly token refresh.
+ */
+export async function refreshPendingUpgrade(): Promise<void> {
+  const { data } = await supabase.auth.getSession();
+  const user = data.session?.user;
+  if (user?.is_anonymous && user.new_email) await supabase.auth.refreshSession().catch(() => {});
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -51,6 +65,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setResetSessionId(keptMark);
       setSession(restored);
       setLoading(false);
+      // Confirmed on another device while the app was closed: finish the upgrade now.
+      void refreshPendingUpgrade();
     }
     restore();
 
@@ -74,8 +90,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     supabase.auth.startAutoRefresh();
     const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active") supabase.auth.startAutoRefresh();
-      else supabase.auth.stopAutoRefresh();
+      if (state === "active") {
+        supabase.auth.startAutoRefresh();
+        void refreshPendingUpgrade();
+      } else supabase.auth.stopAutoRefresh();
     });
     return () => sub.remove();
   }, []);
@@ -86,6 +104,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await writeResetSessionId(id);
   }, []);
 
+  const cancelReset = useCallback(async (guest?: ResetGuest) => {
+    const restored = await cancelRecoverySession(supabase.auth, guest, saveOfflineGuestSession);
+    // Restoring from Keychain while offline doesn't emit a Supabase auth event.
+    if (restored) setSession(restored);
+    return restored !== null;
+  }, []);
+
   // A real login or the guest account, but never the password-reset session.
   // The mark is never cleared while the app runs: once that session ends (signed out after the
   // reset, or Cancel), any new login has a different id. The next launch tidies it up.
@@ -94,7 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isGuest = signedIn && session?.user.is_anonymous === true;
 
   return (
-    <AuthContext.Provider value={{ session, loading, signedIn, isGuest, markResetSession }}>
+    <AuthContext.Provider value={{ session, loading, signedIn, isGuest, markResetSession, cancelReset }}>
       {children}
     </AuthContext.Provider>
   );

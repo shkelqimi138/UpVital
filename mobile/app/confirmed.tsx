@@ -1,11 +1,13 @@
 // Landing screen for the email-confirmation Universal Link (https://upvital.app/confirmed).
 // The account is already confirmed server-side by the time Supabase redirects here, so this
 // screen isn't doing verification — it gives a clear "you're confirmed, now log in" moment
-// instead of dropping the user on an arbitrary screen.
+// instead of dropping the user on an arbitrary screen. A guest that just added its email (Phase
+// 4b) refreshes its login here, so it's a normal account by the time it taps Continue.
 import { Link } from "expo-router";
+import { useEffect } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { ScreenBackground } from "../components/ui/ScreenBackground";
-import { useAuth } from "../lib/auth/auth-context";
+import { refreshPendingUpgrade, useAuth } from "../lib/auth/auth-context";
 
 // White-on-image over the hero image, matching the auth screens (not the theme tokens), so text
 // stays legible on the photo.
@@ -17,6 +19,10 @@ const GREEN = "#12854A";
 export default function ConfirmedScreen() {
   const { signedIn, isGuest } = useAuth();
   const hasAccount = signedIn && !isGuest;
+
+  useEffect(() => {
+    if (isGuest) void refreshPendingUpgrade();
+  }, [isGuest]);
 
   return (
     <ScreenBackground source={require("../assets/bg-auth.png")} scrim={0.45}>

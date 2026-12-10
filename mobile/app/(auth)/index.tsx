@@ -1,4 +1,5 @@
 // Login screen: email/password with captcha, Sign in with Apple, resend confirmation
+import type { AuthError } from "@supabase/supabase-js";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { openURL } from "expo-linking";
 import { Link, useLocalSearchParams } from "expo-router";
@@ -22,6 +23,13 @@ import { ScreenBackground } from "../../components/ui/ScreenBackground";
 import { authErrorMessage, validateCredentials, validateEmail } from "../../lib/auth/auth-errors";
 import { normalizeEmail } from "../../lib/auth/disposable-emails";
 import { getCaptchaToken } from "../../lib/auth/captcha";
+import { useAuth } from "../../lib/auth/auth-context";
+import {
+  confirmDiscardWaitingWorkouts,
+  logInKeepingGuest,
+  PendingGuestLoginError,
+  signInWithAppleKeepingGuest,
+} from "../../lib/auth/guest-merge";
 import { supabase } from "../../lib/auth/supabase";
 import { useAnnouncedState, useScreenActiveRef } from "../../lib/hooks/announce";
 
@@ -38,6 +46,8 @@ const LINK = "#5FE39C";
 const RED = "#FF6B6B";
 
 export default function LoginScreen() {
+  // A guest logging in keeps its login first, so its workouts can move into the account after.
+  const { session, isGuest } = useAuth();
   // Carry the typed email across the auth screens, so switching login ↔ signup ↔ forgot
   // doesn't make the user retype it.
   const params = useLocalSearchParams<{ email?: string; reset?: string }>();
@@ -61,6 +71,7 @@ export default function LoginScreen() {
   }, [params.reset, setNotice]);
 
   async function handleLogin() {
+    if (loading) return;
     setError(null);
     setNotice(null);
     setUnconfirmed(false);
@@ -82,13 +93,32 @@ export default function LoginScreen() {
       setError(authErrorMessage(err));
       return;
     }
-    const { error: signInError } = await supabase.auth.signInWithPassword({
-      // Sign in with the SAME canonical form signup stored (lowercased; Gmail dots/+tags folded).
-      // Without this, "jane.doe@gmail.com" wouldn't match the stored "janedoe@gmail.com".
-      email: normalizeEmail(email),
-      password,
-      options: { captchaToken },
-    });
+    // A guest is kept so its workouts can move into the account; if it can't be kept, logging in
+    // would strand them, so the login doesn't happen.
+    let signInError: AuthError | null;
+    try {
+      signInError = await logInKeepingGuest(isGuest ? session : null, async (auth) => {
+        const { data, error } = await auth.signInWithPassword({
+          // Sign in with the SAME canonical form signup stored (lowercased; Gmail dots/+tags folded).
+          // Without this, "jane.doe@gmail.com" wouldn't match the stored "janedoe@gmail.com".
+          email: normalizeEmail(email),
+          password,
+          options: { captchaToken },
+        });
+        return { session: data.session, error };
+      });
+    } catch (err) {
+      if (err instanceof PendingGuestLoginError) {
+        setError(await confirmDiscardWaitingWorkouts(err));
+        setLoading(false);
+        return;
+      }
+      setLoading(false);
+      setError(
+        err instanceof Error ? err.message : "Couldn't prepare your workouts to move. Please try again.",
+      );
+      return;
+    }
     setLoading(false);
     if (signInError) {
       if (signInError.code === "email_not_confirmed" || /not confirmed/i.test(signInError.message)) {
@@ -134,6 +164,8 @@ export default function LoginScreen() {
   }
 
   async function handleAppleSignIn() {
+    if (loading) return;
+    setLoading(true);
     setError(null);
     setNotice(null);
     try {
@@ -147,18 +179,23 @@ export default function LoginScreen() {
         setError("Apple couldn't complete the sign-in. Please try again.");
         return;
       }
-      const { error: signInError } = await supabase.auth.signInWithIdToken({
-        provider: "apple",
-        token: credential.identityToken,
-      });
+      // A guest adds Apple to its own account, or keeps itself and logs in to Apple's account.
+      const signInError = await signInWithAppleKeepingGuest(
+        credential.identityToken,
+        isGuest ? session : null,
+      );
       if (signInError) {
         setError(authErrorMessage(signInError));
       }
     } catch (err: any) {
       // The user tapping Cancel isn't an error worth showing.
-      if (err?.code !== "ERR_REQUEST_CANCELED") {
+      if (err instanceof PendingGuestLoginError) {
+        setError(await confirmDiscardWaitingWorkouts(err));
+      } else if (err?.code !== "ERR_REQUEST_CANCELED") {
         setError(authErrorMessage(err));
       }
+    } finally {
+      setLoading(false);
     }
   }
 

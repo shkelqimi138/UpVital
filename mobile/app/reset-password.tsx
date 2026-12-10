@@ -15,6 +15,7 @@ import { authErrorMessage, PASSWORD_RULE_HINT, validatePasswordReset } from "../
 import { DismissKeyboard } from "../components/ui/DismissKeyboard";
 import { PasswordInput } from "../components/ui/PasswordInput";
 import { useAuth } from "../lib/auth/auth-context";
+import { clearGuestStash, keepGuestForMerge, readGuestStashes } from "../lib/auth/guest-merge";
 import { oncePerCode } from "../lib/auth/reset-exchange";
 import { supabase } from "../lib/auth/supabase";
 import { brand, useTheme } from "../lib/theme";
@@ -33,7 +34,7 @@ export default function ResetPasswordScreen() {
   // someone else's tokens would sign this phone into their account.
   const params = useLocalSearchParams<{ code?: string; error_description?: string }>();
   const router = useRouter();
-  const { session, signedIn, isGuest, markResetSession } = useAuth();
+  const { session, signedIn, isGuest, markResetSession, cancelReset } = useAuth();
   const hasAccount = signedIn && !isGuest;
 
   const [ready, setReady] = useState(false);
@@ -49,6 +50,23 @@ export default function ResetPasswordScreen() {
   useEffect(() => {
     async function establishRecoverySession() {
       if (params.code) {
+        // The reset session replaces a guest's: keep the guest first, so after logging in its
+        // workouts can move into the account (or it comes back on Cancel). Phase 4b.
+        // If it can't be kept, the link isn't used: the guest stays signed in with its workouts.
+        if (isGuest && session) {
+          try {
+            await keepGuestForMerge(session);
+          } catch (err) {
+            setError(
+              err instanceof Error
+                ? err.message
+                : "Couldn't prepare your workouts to move. Please try again.",
+            );
+            setLinkFailed(true);
+            setReady(true);
+            return;
+          }
+        }
         // Only works on the phone that requested the reset (it holds the matching secret).
         const { session: resetSession, error: exchangeError } = await exchangeResetCode(params.code);
         if (!exchangeError && resetSession) {
@@ -72,18 +90,23 @@ export default function ResetPasswordScreen() {
     establishRecoverySession();
   }, [params.code, params.error_description, markResetSession]);
 
-  // Leaving the reset, finished or not, ends its session and goes to the login screen, which asks
-  // for the (new) password. Signing out is best-effort: offline the session stays on the phone,
-  // but marked as the reset link's it still can't open the app, and the next launch signs it out.
-  async function leaveReset(loginParams?: { email: string; reset: "1" }) {
-    await supabase.auth.signOut({ scope: "local" });
-    router.replace(loginParams ? { pathname: "/(auth)", params: loginParams } : "/(auth)");
-  }
-
   async function handleCancel() {
     if (loading) return;
     setLoading(true);
-    await leaveReset();
+    try {
+      // Opened as a guest: go back to being that guest, with its workouts.
+      const entries = await readGuestStashes().catch(() => []);
+      const guest = entries.find((entry) => !entry.accountId);
+      if ((await cancelReset(guest)) && guest) {
+        await clearGuestStash(guest.guestId).catch(() => {});
+        router.replace("/");
+        return;
+      }
+      router.replace("/(auth)");
+    } catch (err) {
+      setError(authErrorMessage(err));
+      setLoading(false);
+    }
   }
 
   async function handleUpdatePassword() {
@@ -102,7 +125,8 @@ export default function ResetPasswordScreen() {
       setError(authErrorMessage(updateError));
       return;
     }
-    await leaveReset({ email: session?.user.email ?? "", reset: "1" });
+    await supabase.auth.signOut({ scope: "local" });
+    router.replace({ pathname: "/(auth)", params: { email: session?.user.email ?? "", reset: "1" } });
   }
 
   if (!ready) {
