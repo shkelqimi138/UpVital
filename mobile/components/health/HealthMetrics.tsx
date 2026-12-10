@@ -1,7 +1,7 @@
 // Health tab → Metrics section: lists tracked health metrics with links to their detail screens.
 import { useRouter } from "expo-router";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LoadError } from "../ui/LoadError";
@@ -22,6 +22,7 @@ import { DailyActuals, getDailyActuals } from "../../lib/api/daily-actuals";
 import { DailyMetric, getMetricForDate } from "../../lib/api/daily-metrics";
 import { getRecoveryDetail, RecoveryDetail } from "../../lib/api/recovery-detail";
 import { getSleepDetail, SleepDetail } from "../../lib/api/sleep-detail";
+import { subscribeToHealthImports } from "../../lib/health/sync";
 import { brand, data as dataColors, layout, spacing, typography, useTheme } from "../../lib/theme";
 import { usePreferences } from "../../lib/preferences";
 import { toDisplayEnergy, toDisplayTemperature, toPercent, UNIT_LABEL } from "../../lib/units";
@@ -68,7 +69,15 @@ function HealthSkeleton() {
 }
 
 /** The Metrics section of the Health tab. `title` and `switcher` are the tab's shared header. */
-export function HealthMetrics({ title, switcher }: { title: ReactNode; switcher: ReactNode }) {
+export function HealthMetrics({
+  title,
+  switcher,
+  userId,
+}: {
+  title: ReactNode;
+  switcher: ReactNode;
+  userId?: string;
+}) {
   const { colors, textColor, subtleColor, shadows } = useTheme();
   const { energy: energyUnit, temperature: temperatureUnit } = usePreferences();
   const router = useRouter();
@@ -88,8 +97,10 @@ export function HealthMetrics({ title, switcher }: { title: ReactNode; switcher:
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const revision = useRef(0);
 
   const load = useCallback(async () => {
+    const request = ++revision.current;
     try {
       setError(null);
       const [m, a, r, s, bf, spo, temp, caf, intra] = await Promise.all([
@@ -109,6 +120,7 @@ export function HealthMetrics({ title, switcher }: { title: ReactNode; switcher:
         getCaffeineEntries(today).catch(() => []),
         getActivityIntraday(today).catch(() => ({ hourly: [] })),
       ]);
+      if (request !== revision.current) return;
       setMetric(m);
       setActuals(a);
       setRecovery(r);
@@ -119,14 +131,20 @@ export function HealthMetrics({ title, switcher }: { title: ReactNode; switcher:
       setCaffeine(caf);
       setIntraday(intra.hourly);
     } catch (err) {
-      setError(friendlyMessage(err));
+      if (request === revision.current) setError(friendlyMessage(err));
+    } finally {
+      if (request === revision.current) setLoading(false);
     }
   }, [today]);
 
   useEffect(() => {
     setLoading(true);
-    load().finally(() => setLoading(false));
-  }, [load]);
+    const unsubscribe = subscribeToHealthImports((account) => {
+      if (account === userId) void load();
+    });
+    void load();
+    return unsubscribe;
+  }, [load, userId]);
 
   async function handleRefresh() {
     setRefreshing(true);

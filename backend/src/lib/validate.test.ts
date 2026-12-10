@@ -2,7 +2,8 @@
 // Run with `npm test` (backend) — pure functions, no DB, no network.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { canonicalEmail, isApnsDeviceToken, isUnderMinAge, isYmd, jwtSessionId } from "./validate";
+import { isUnderMinAge } from "./min-age";
+import { canonicalEmail, isApnsDeviceToken, isYmd, jwtSessionId } from "./validate";
 
 describe("isYmd", () => {
   it("accepts a real calendar day in YYYY-MM-DD form", () => {

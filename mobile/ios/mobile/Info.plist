@@ -54,7 +54,7 @@
 		<true/>
 	</dict>
 	<key>NSHealthShareUsageDescription</key>
-	<string>UpVital reads your sleep, heart rate, HRV, resting heart rate, blood oxygen, body temperature, steps, active energy, workouts, weight, body fat and date of birth from Apple Health to calculate your daily scores and biological age.</string>
+	<string>UpVital reads your sleep, heart rate, HRV, resting heart rate, blood oxygen, body temperature, steps, active energy, workouts, weight and body fat from Apple Health to calculate daily scores. Height and date of birth can fill in your profile and help estimate biological age.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>UpVital doesn't write any data to Apple Health.</string>
 	<key>NSLocationDefaultAccuracyReduced</key>

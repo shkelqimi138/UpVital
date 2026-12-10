@@ -1,5 +1,5 @@
 // API client for the user profile (read/update, timezone sync) plus name/initials helpers
-import { apiGet, apiSend } from "./client";
+import { apiGet, apiSend, type GetOptions } from "./client";
 
 export type Profile = {
   birthdate: string | null;
@@ -17,6 +17,7 @@ export type Profile = {
   aiConsent: boolean;
   /** Local hour (0-23) the daily insight is written and pushed; 7 until the user picks another. */
   insightHour: number;
+  healthProfileAnswers?: string[];
 };
 
 /** Initials for the avatar chip, e.g. "Alex Martin" -> "AM". Falls back to the email's
@@ -41,12 +42,15 @@ export function greetingName(displayName: string | null, email?: string | null):
   return local ? local.charAt(0).toUpperCase() + local.slice(1) : null;
 }
 
-export async function getProfile(): Promise<Profile> {
-  return apiGet<Profile>("/profile");
+export async function getProfile(options?: GetOptions): Promise<Profile> {
+  return apiGet<Profile>("/profile", options);
 }
 
-export async function updateProfile(patch: Partial<Omit<Profile, "timezone">>): Promise<void> {
-  await apiSend("PATCH", "/profile", patch);
+export async function updateProfile(
+  patch: Partial<Omit<Profile, "timezone" | "healthProfileAnswers">>,
+  userId?: string,
+): Promise<void> {
+  await apiSend("PATCH", "/profile", patch, { userId });
 }
 
 /** Sends the device's IANA timezone so the backend can time the daily insight/push to the user's local morning. */

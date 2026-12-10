@@ -38,6 +38,8 @@ export type SyncAnchors = Record<string, string>;
 export type HealthAdapter = {
   isAvailable(): Promise<boolean>;
   requestPermissions(): Promise<void>;
+  needsHeightPermission?(): Promise<boolean>;
+  fetchHeightCm?(): Promise<number | null>;
   /** `until` bounds the query's end (exclusive-ish). Omit to fetch through "now" — the
    *  incremental sync does that; the historical backfill passes it to read one date window
    *  at a time so each read is short and can survive an app suspension. */
@@ -52,8 +54,7 @@ export type HealthAdapter = {
     anchors: SyncAnchors,
     windowStart: Date,
   ): Promise<{ samples: CommonHealthSample[]; workouts: CommonWorkout[]; anchors: SyncAnchors }>;
-  /** Date of birth as a YYYY-MM-DD string, if the platform exposes it. Optional — only
-   *  used to prefill the profile so biological age isn't hand-entered. */
+  /** Date of birth as a YYYY-MM-DD string, if the platform exposes it. */
   fetchDateOfBirth?(): Promise<string | null>;
   /** Ask the OS to wake the app when new data of the sync'd types arrives, so a background
    *  sync can run near-instantly instead of only on the periodic ~few-hour task. Best-effort:

@@ -2,9 +2,10 @@
 // health metrics) and Activity (Day Strain, hourly effort, Apple Health workouts), which was its own
 // tab until the gym tracker's Train tab took that slot.
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Platform, StyleSheet, Text, View } from "react-native";
 import { AccountGate } from "../../components/auth/AccountGate";
 import { ActivityOverview } from "../../components/health/ActivityOverview";
+import { HealthConnection } from "../../components/health/HealthConnection";
 import { HealthMetrics } from "../../components/health/HealthMetrics";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { useAuth } from "../../lib/auth/auth-context";
@@ -18,7 +19,7 @@ const SECTIONS: { value: Section; label: string }[] = [
 ];
 
 export default function HealthScreen() {
-  const { isGuest } = useAuth();
+  const { isGuest, session } = useAuth();
   if (isGuest) {
     return (
       <AccountGate
@@ -28,10 +29,10 @@ export default function HealthScreen() {
       />
     );
   }
-  return <HealthSections />;
+  return <HealthSections userId={session?.user.id} />;
 }
 
-function HealthSections() {
+function HealthSections({ userId }: { userId?: string }) {
   const { textColor } = useTheme();
   const [section, setSection] = useState<Section>("metrics");
   // A section is mounted the first time it's shown and then kept (just hidden), so switching back
@@ -54,7 +55,17 @@ function HealthSections() {
     <View style={styles.fill}>
       {opened.metrics && (
         <View style={[styles.fill, section !== "metrics" && styles.hidden]}>
-          <HealthMetrics title={title} switcher={switcher} />
+          <HealthMetrics
+            key={userId}
+            userId={userId}
+            title={title}
+            switcher={
+              <>
+                {switcher}
+                {Platform.OS === "ios" && userId && <HealthConnection userId={userId} />}
+              </>
+            }
+          />
         </View>
       )}
       {opened.activity && (

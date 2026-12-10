@@ -1,5 +1,6 @@
 // Device defaults and input validation for the four first-launch setup steps.
-import { MIN_AGE, validatePersonalInfo } from "../profile-validation";
+import { MIN_AGE } from "../health/min-age";
+import { validatePersonalInfo } from "../profile-validation";
 import { weightInputFromForm } from "../train/body-weight";
 import { localSessionDate } from "../train/session-format";
 import { feetInchesToCm, type HeightUnit, type TemperatureUnit, type WeightUnit } from "../units";

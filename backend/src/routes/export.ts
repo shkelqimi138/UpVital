@@ -23,7 +23,7 @@ router.get("/export", requireAuth, async (req, res) => {
     pool.query(
       `select display_name, birthdate, timezone, height_cm, weight_goal_kg::float, weight_goal_target_date,
               step_goal, sleep_goal_hours::float, active_calorie_goal, notifications_enabled,
-              ai_consent, ai_consent_updated_at, insight_hour, created_at
+              ai_consent, ai_consent_updated_at, insight_hour, health_profile_answers, created_at
        from profiles where id = $1`,
       [userId],
     ),
@@ -33,7 +33,7 @@ router.get("/export", requireAuth, async (req, res) => {
       [userId],
     ),
     pool.query(
-      `select data_source, sample_type, value::float, unit, start_date, end_date
+      `select data_source, sample_type, value::float, unit, start_date, end_date, weight_hidden
        from raw_health_samples where user_id = $1 order by start_date`,
       [userId],
     ),

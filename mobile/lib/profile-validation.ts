@@ -1,6 +1,7 @@
 // Checks for the Profile's Personal info and Goals pages, in the user's chosen units, so the
 // user reads a sentence instead of the API's developer-facing error. Limits mirror
 // backend/src/routes/profile.ts (stored values: cm, kg, kcal). Pure, so it's unit-tested.
+import { isUnderMinAge, MIN_AGE } from "./health/min-age";
 import {
   type EnergyUnit,
   fromDisplayEnergy,
@@ -107,16 +108,4 @@ export function validateGoals(form: {
     }
   }
   return null;
-}
-
-/** UpVital is for people aged 16 and over (privacy policy, "Children"). Mirrored by
- *  backend/src/lib/validate.ts. */
-export const MIN_AGE = 16;
-
-/** True when someone born on `ymd` (YYYY-MM-DD) hasn't turned MIN_AGE by `today` (YYYY-MM-DD). */
-export function isUnderMinAge(ymd: string, today: string): boolean {
-  const [y, m, d] = ymd.split("-").map(Number);
-  const [ty, tm, td] = today.split("-").map(Number);
-  const age = ty - y - (tm < m || (tm === m && td < d) ? 1 : 0);
-  return age < MIN_AGE;
 }

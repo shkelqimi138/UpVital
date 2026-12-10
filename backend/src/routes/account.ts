@@ -174,7 +174,8 @@ router.post("/account/wipe-data", requireAuth, async (req, res) => {
     await lockWorkoutWrites(client, req.userId!);
     await client.query(
       `insert into profiles (id, workout_write_version) values ($1, 1)
-       on conflict (id) do update set workout_write_version = profiles.workout_write_version + 1`,
+       on conflict (id) do update set workout_write_version = profiles.workout_write_version + 1,
+                                     health_profile_answers = '{}'`,
       [req.userId],
     );
     await client.query("delete from raw_health_samples where user_id = $1", [req.userId]);

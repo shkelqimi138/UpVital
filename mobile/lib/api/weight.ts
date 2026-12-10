@@ -1,6 +1,6 @@
 // Client API wrapper for body weight: entries from Apple Health and ones logged by hand. Used by
 // Train → Progress → Body weight and Profile → Personal info. Weights are kg on the wire.
-import { apiGet, apiSend } from "./client";
+import { apiGet, apiSend, type GetOptions } from "./client";
 
 export type WeightEntry = {
   id: string;
@@ -21,11 +21,8 @@ export async function getWeightEntries(): Promise<WeightEntry[]> {
 
 /** Every entry from the last `days` days (1–36500), newest first. `cache: false` right after a
  *  save or delete, so a failed reload says so instead of showing the list from before it. */
-export async function getWeightHistory(
-  days: number,
-  options: { cache?: boolean } = {},
-): Promise<WeightEntry[]> {
-  const body = await apiGet<{ entries: WeightEntry[] }>(`/weight?days=${days}`, { cache: options.cache });
+export async function getWeightHistory(days: number, options: GetOptions = {}): Promise<WeightEntry[]> {
+  const body = await apiGet<{ entries: WeightEntry[] }>(`/weight?days=${days}`, options);
   return body.entries;
 }
 
