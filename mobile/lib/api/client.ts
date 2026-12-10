@@ -145,8 +145,9 @@ async function readCache<T>(userId: string, path: string): Promise<{ at: number;
 }
 
 /** Drops every cached response (sign-out), or only `userId`'s (delete-account), so a late
- *  cleanup can't touch another account that has signed in meanwhile. */
-export async function clearApiCache(userId?: string): Promise<void> {
+ *  cleanup can't touch another account that has signed in meanwhile. Caches for `keepUserIds` are kept on
+ *  sign-out: a guest whose workout in progress is still waiting to move (Phase 4b). */
+export async function clearApiCache(userId?: string, keepUserIds: readonly string[] = []): Promise<void> {
   let wasLastUser = !userId;
   try {
     const keys = await AsyncStorage.getAllKeys();
@@ -155,7 +156,10 @@ export async function clearApiCache(userId?: string): Promise<void> {
     // to look a cache up under. Older development builds kept pending workout writes here.
     // Keep them until the outbox migrates them, even if the account signs out before the
     // first load finishes.
-    const ours = keys.filter((k) => k.startsWith(prefix) && !k.endsWith(":workout-outbox"));
+    const kept = keepUserIds.map((id) => `${CACHE_PREFIX}${id}:`);
+    const ours = keys.filter(
+      (k) => k.startsWith(prefix) && !k.endsWith(":workout-outbox") && !kept.some((key) => k.startsWith(key)),
+    );
     if (userId && (await AsyncStorage.getItem(LAST_USER_KEY)) === userId) {
       wasLastUser = true;
       ours.push(LAST_USER_KEY);
@@ -356,6 +360,17 @@ export async function apiSend<T = void>(
 ): Promise<T> {
   const { token, userId } = await session();
   assertSessionOwner(options.userId, userId);
+  return apiSendWithToken<T>(token, method, path, body, options.timeoutMs);
+}
+
+/** Writes using an explicitly supplied session, without changing the active login. */
+export async function apiSendWithToken<T = void>(
+  token: string,
+  method: "POST" | "PATCH" | "PUT" | "DELETE",
+  path: string,
+  body?: unknown,
+  timeoutMs?: number,
+): Promise<T> {
   const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
@@ -367,7 +382,7 @@ export async function apiSend<T = void>(
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
       },
-      options.timeoutMs,
+      timeoutMs,
     );
     if (!res.ok) throw await errorFromResponse(res);
     emit(ONLINE);

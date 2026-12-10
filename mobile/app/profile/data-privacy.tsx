@@ -20,6 +20,7 @@ import { forgetPreferences } from "../../lib/preferences";
 import { fetchExportJson } from "../../lib/api/export";
 import { reimportAfterWipe } from "../../lib/health/sync";
 import { useAuth } from "../../lib/auth/auth-context";
+import { discardGuestsForAccount } from "../../lib/auth/guest-merge";
 import { supabase } from "../../lib/auth/supabase";
 import { getWorkoutOutbox } from "../../lib/train/workout-sync";
 
@@ -124,7 +125,7 @@ export default function DataPrivacyScreen() {
     }
     Alert.alert(
       "Delete your account?",
-      "This permanently deletes your account and all your data. We'll email you a confirmation. " +
+      "This permanently deletes your account, all your data, and any workouts waiting to move into this account. We'll email you a confirmation. " +
         (isAppleAccount
           ? "Apple then asks you to confirm, so UpVital is also removed from your Apple ID. "
           : "") +
@@ -135,6 +136,8 @@ export default function DataPrivacyScreen() {
           text: "Delete account",
           style: "destructive",
           onPress: async () => {
+            const accountId = session?.user.id;
+            if (!accountId) return;
             setDeleting(true);
             // Apple-ID accounts: a fresh Apple code lets the server revoke the Sign in with Apple link
             // (Apple's account-deletion rule).
@@ -154,9 +157,11 @@ export default function DataPrivacyScreen() {
               }
             }
             try {
-              await deleteAccount(deleteEmailInput.trim(), appleCode);
-              await forgetPreferences();
-              await supabase.auth.signOut();
+              await discardGuestsForAccount(accountId);
+              await deleteAccount(deleteEmailInput.trim(), appleCode, accountId);
+              await forgetPreferences(accountId);
+              const { data } = await supabase.auth.getSession();
+              if (data.session?.user.id === accountId) await supabase.auth.signOut();
             } catch (err) {
               setDeleteError(friendlyMessage(err));
               setDeleting(false);

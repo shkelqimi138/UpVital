@@ -7,6 +7,8 @@ import { useCallback, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BackupCard } from "../../components/auth/BackupCard";
+import { GuestMergeCard } from "../../components/auth/GuestMergeCard";
+import { readGuestStashes } from "../../lib/auth/guest-merge";
 import { useAccount } from "../../components/profile/use-account";
 import { Icon } from "../../components/ui/Icon";
 import { SettingsGroup, SettingsRow } from "../../components/ui/SettingsGroup";
@@ -36,7 +38,7 @@ export default function ProfileScreen() {
   const { email, isPasswordAccount } = useAccount();
   // Guests (no sign-up yet) see the back-up card and only the settings that work without an
   // account: no Apple Health, insight, AI, goals, caffeine or log-out.
-  const { isGuest } = useAuth();
+  const { isGuest, session } = useAuth();
   const prefs = usePreferences();
 
   const [displayName, setDisplayName] = useState("");
@@ -92,7 +94,16 @@ export default function ProfileScreen() {
       unregisterPushToken().catch(() => {}),
       new Promise((resolve) => setTimeout(resolve, 3000)),
     ]);
-    await clearApiCache();
+    // A guest still waiting to move into an account keeps its workout in progress.
+    const waiting = await readGuestStashes().catch(() => null);
+    if (waiting) {
+      await clearApiCache(
+        undefined,
+        waiting.map(({ guestId }) => guestId),
+      );
+    } else {
+      await clearApiCache(session?.user.id);
+    }
     await supabase.auth.signOut();
   }
 
@@ -126,6 +137,7 @@ export default function ProfileScreen() {
       </View>
 
       {isGuest && <BackupCard />}
+      <GuestMergeCard />
 
       {/* Premium plan — presentation only (no billing behind it yet); hidden for now, see above. */}
       {SHOW_PREMIUM_CARD && (

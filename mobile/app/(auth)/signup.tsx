@@ -1,4 +1,5 @@
-// Sign-up screen: email/password with captcha and Sign up with Apple
+// Sign-up screen: email/password with captcha and Sign up with Apple. For a guest (Phase 4b) it adds
+// the email and password, or Apple, to the guest's own account, so its workouts simply stay.
 import * as AppleAuthentication from "expo-apple-authentication";
 import { openURL } from "expo-linking";
 import { Link, useLocalSearchParams } from "expo-router";
@@ -27,6 +28,12 @@ import {
 } from "../../lib/auth/auth-errors";
 import { isDisposableEmail, normalizeEmail } from "../../lib/auth/disposable-emails";
 import { getCaptchaToken } from "../../lib/auth/captcha";
+import { useAuth } from "../../lib/auth/auth-context";
+import {
+  confirmDiscardWaitingWorkouts,
+  PendingGuestLoginError,
+  signInWithAppleKeepingGuest,
+} from "../../lib/auth/guest-merge";
 import { supabase } from "../../lib/auth/supabase";
 import { useAnnouncedState, useScreenActiveRef } from "../../lib/hooks/announce";
 
@@ -53,11 +60,16 @@ export default function SignupScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useAnnouncedState(screenActive);
   const [confirmationSent, setConfirmationSent] = useState(false);
+  const { session, isGuest } = useAuth();
+  // A guest's email already has an account: offer to log in to it instead.
+  const [emailTaken, setEmailTaken] = useState(false);
   const captchaRef = useRef<CaptchaHandle>(null);
   const passwordRef = useRef<TextInput>(null);
 
   async function handleSignup() {
+    if (loading) return;
     setError(null);
+    setEmailTaken(false);
 
     // Catch an empty or malformed form here — the API's own answer for a blank field is
     // "missing email or phone", which mentions a phone login this app doesn't offer.
@@ -73,6 +85,24 @@ export default function SignupScreen() {
       return;
     }
     setLoading(true);
+    if (isGuest) {
+      // Same account, now with an email and password: Supabase sends a confirmation link, and
+      // the guest keeps using the app meanwhile.
+      const { error: upgradeError } = await supabase.auth.updateUser(
+        { email: normalizedEmail, password },
+        { emailRedirectTo: "https://upvital.app/confirmed" },
+      );
+      setLoading(false);
+      if (upgradeError?.code === "email_exists") {
+        setEmailTaken(true);
+        setError("This email already has an account. Log in to it, and your workouts can move there.");
+      } else if (upgradeError) {
+        setError(authErrorMessage(upgradeError));
+      } else {
+        setConfirmationSent(true);
+      }
+      return;
+    }
     let captchaToken: string | undefined;
     try {
       captchaToken = await getCaptchaToken(captchaRef);
@@ -107,6 +137,8 @@ export default function SignupScreen() {
   // Apple". Offered here as well as on login to satisfy App Store Guideline 4.8 (equal footing
   // wherever a third-party login is shown).
   async function handleAppleSignIn() {
+    if (loading) return;
+    setLoading(true);
     setError(null);
     try {
       const credential = await AppleAuthentication.signInAsync({
@@ -119,18 +151,23 @@ export default function SignupScreen() {
         setError("Apple couldn't complete the sign-in. Please try again.");
         return;
       }
-      const { error: signInError } = await supabase.auth.signInWithIdToken({
-        provider: "apple",
-        token: credential.identityToken,
-      });
+      // A guest adds Apple to its own account, or keeps itself and logs in to Apple's account.
+      const signInError = await signInWithAppleKeepingGuest(
+        credential.identityToken,
+        isGuest ? session : null,
+      );
       if (signInError) {
         setError(authErrorMessage(signInError));
       }
     } catch (err: any) {
       // The user tapping Cancel isn't an error worth showing.
-      if (err?.code !== "ERR_REQUEST_CANCELED") {
+      if (err instanceof PendingGuestLoginError) {
+        setError(await confirmDiscardWaitingWorkouts(err));
+      } else if (err?.code !== "ERR_REQUEST_CANCELED") {
         setError(authErrorMessage(err));
       }
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -139,16 +176,29 @@ export default function SignupScreen() {
       <ScreenBackground source={require("../../assets/bg-auth.png")} scrim={0.4}>
         <View style={styles.container}>
           <Text style={styles.title}>Check your email</Text>
-          <Text style={styles.subtitle}>
-            If {normalizeEmail(email)} is new to UpVital, we've sent it a confirmation link. Tap it to finish
-            setting up your account. Already have an account with this email? Log in instead.
-          </Text>
+          {isGuest ? (
+            <Text style={styles.subtitle}>
+              We've sent a confirmation link to {normalizeEmail(email)}. Tap it to finish signing up. Your
+              workouts are already saved and stay where they are.
+            </Text>
+          ) : (
+            <Text style={styles.subtitle}>
+              If {normalizeEmail(email)} is new to UpVital, we've sent it a confirmation link. Tap it to
+              finish setting up your account. Already have an account with this email? Log in instead.
+            </Text>
+          )}
           <Text style={styles.subtitle}>
             It can take a minute to arrive. If you don't see it, please check your junk folder.
           </Text>
-          <Link href="/(auth)" style={styles.link}>
-            Back to login
-          </Link>
+          {isGuest ? (
+            <Link href="/(tabs)" dismissTo style={styles.link}>
+              Back to the app
+            </Link>
+          ) : (
+            <Link href="/(auth)" style={styles.link}>
+              Back to login
+            </Link>
+          )}
         </View>
       </ScreenBackground>
     );
@@ -207,6 +257,14 @@ export default function SignupScreen() {
             </View>
 
             {error && <AuthNotice tone="error">{error}</AuthNotice>}
+            {emailTaken && (
+              <Link
+                href={{ pathname: "/(auth)", params: { email: normalizeEmail(email) } }}
+                style={styles.link}
+              >
+                Log in instead
+              </Link>
+            )}
 
             <Captcha ref={captchaRef} />
 

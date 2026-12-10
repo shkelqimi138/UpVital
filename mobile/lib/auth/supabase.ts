@@ -1,6 +1,6 @@
 // Configured Supabase client (publishable key) for the mobile app's auth and queries
 import "react-native-url-polyfill/auto";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type Session } from "@supabase/supabase-js";
 import { SecureStorageAdapter } from "./secure-storage";
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
@@ -10,10 +10,14 @@ if (!supabaseUrl || !supabaseKey) {
   throw new Error("EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY are not set");
 }
 
+// Preserve Supabase's default key so existing installs keep their session.
+const storageKey = `sb-${new URL(supabaseUrl).hostname.split(".")[0]}-auth-token`;
+
 export const supabase = createClient(supabaseUrl, supabaseKey, {
   auth: {
     // Tokens are stored in the iOS Keychain (encrypted at rest), not plaintext AsyncStorage.
     storage: SecureStorageAdapter,
+    storageKey,
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,
@@ -24,3 +28,24 @@ export const supabase = createClient(supabaseUrl, supabaseKey, {
     flowType: "pkce",
   },
 });
+
+/** Put back the guest session the app saved before opening the reset link. */
+export async function saveOfflineGuestSession(session: Session): Promise<void> {
+  const raw = JSON.stringify(session);
+  await SecureStorageAdapter.setItem(storageKey, raw);
+  if ((await SecureStorageAdapter.getItem(storageKey)) !== raw) {
+    throw new Error("Couldn't restore this phone's guest session.");
+  }
+}
+
+/** Checks a login before replacing the app's active session. Tokens live only in memory. */
+export function createTemporaryAuth(): typeof supabase.auth {
+  return createClient(supabaseUrl!, supabaseKey!, {
+    auth: {
+      storageKey: "upvital.login-check",
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  }).auth;
+}

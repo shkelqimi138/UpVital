@@ -40,8 +40,25 @@ export function setPreference<K extends keyof Preferences>(key: K, value: Prefer
   if (currentKey) AsyncStorage.setItem(currentKey, JSON.stringify(current)).catch(() => {});
 }
 
-/** Removes the signed-in user's saved preferences from this phone (on account deletion). */
-/** Forgets the current user's preferences, or `userId`'s when given. */
+/** Another account's saved preferences on this phone, or null when it has none saved here. */
+export async function readStoredPreferences(userId: string): Promise<Preferences | null> {
+  const raw = await AsyncStorage.getItem(`${STORAGE_KEY_PREFIX}:${userId}`).catch(() => null);
+  return raw ? parsePreferences(raw) : null;
+}
+
+/** Saves `prefs` for `userId` (a merged guest's units, Phase 4b); applies them now if that's the
+ *  signed-in user. Throws when they couldn't be saved. */
+export async function saveStoredPreferences(userId: string, prefs: Preferences): Promise<void> {
+  const key = `${STORAGE_KEY_PREFIX}:${userId}`;
+  await AsyncStorage.setItem(key, JSON.stringify(prefs));
+  if (currentKey === key) {
+    current = prefs;
+    emit();
+  }
+}
+
+/** Removes saved preferences from this phone (on account deletion): the signed-in user's, or
+ *  `userId`'s when given. */
 export async function forgetPreferences(userId?: string): Promise<void> {
   const key = userId ? `${STORAGE_KEY_PREFIX}:${userId}` : currentKey;
   if (key) await AsyncStorage.removeItem(key).catch(() => {});

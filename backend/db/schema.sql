@@ -192,6 +192,21 @@ $$;
 -- Public contact-form submissions (landing page). Written only by the backend (direct
 -- DATABASE_URL connection, which bypasses RLS); no user_id. RLS is enabled with no policy
 -- so the anon/authenticated Supabase API cannot read these messages.
+-- Phase 4b: a record of each guest moved into an account (POST /account/merge-guest), so a retry
+-- after a lost reply still gets the merged exercise ids and the guest's profile. Written and read
+-- only by the backend (direct connection, bypasses RLS); deleted after 30 days by the daily
+-- guest clean-up.
+create table if not exists guest_merges (
+  guest_id uuid primary key,
+  account_id uuid not null references auth.users(id) on delete cascade,
+  exercise_map jsonb not null default '{}'::jsonb,
+  guest_profile jsonb not null default '{}'::jsonb,
+  account_write_version integer not null default 0,
+  guest_write_version integer not null default 0,
+  created_at timestamptz not null default now()
+);
+alter table guest_merges enable row level security;
+
 create table if not exists contact_messages (
   id uuid primary key default gen_random_uuid(),
   name text not null,
