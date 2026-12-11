@@ -6,7 +6,12 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "r
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PrimaryButton, TextButton } from "../../components/profile/form";
 import { NewPrSheet } from "../../components/train/NewPrSheet";
-import { LoggedNotice, WorkoutSyncNotice } from "../../components/train/WorkoutNotices";
+import {
+  LoggedNotice,
+  NOTICE_TOAST_SPACE,
+  NoticeToasts,
+  WorkoutSyncNotice,
+} from "../../components/train/WorkoutNotices";
 import { Chip, ChipRow, PillButton, PressableCard, SearchField } from "../../components/train/ui";
 import { Card } from "../../components/ui/Card";
 import { Icon } from "../../components/ui/Icon";
@@ -200,7 +205,13 @@ export default function TrainScreen() {
     <>
       <ScrollView
         style={{ backgroundColor: colors.background }}
-        contentContainerStyle={[styles.container, { paddingTop: insets.top + spacing.sm }]}
+        contentContainerStyle={[
+          styles.container,
+          { paddingTop: insets.top + spacing.sm },
+          // Always room to scroll the last row above a floating Undo notice; fixed, so the
+          // list doesn't jump when the notice goes.
+          { paddingBottom: 40 + NOTICE_TOAST_SPACE },
+        ]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -211,14 +222,6 @@ export default function TrainScreen() {
         <OfflineBanner />
         <WorkoutSyncNotice showPrs={visiblePrs.length === 0} />
 
-        {actions.logged && (
-          <LoggedNotice
-            name={actions.logged.name}
-            undoing={actions.undoing}
-            onUndo={() => void actions.undoLog()}
-            onEdit={actions.editLog}
-          />
-        )}
         {actions.actionError && (
           <Text style={[typography.body, { color: colors.status.error }]} accessibilityLiveRegion="polite">
             {actions.actionError}
@@ -276,6 +279,16 @@ export default function TrainScreen() {
           <ProgressSection records={records!} unit={unit} />
         )}
       </ScrollView>
+      <NoticeToasts>
+        {actions.logged && (
+          <LoggedNotice
+            name={actions.logged.name}
+            undoing={actions.undoing}
+            onUndo={() => void actions.undoLog()}
+            onEdit={actions.editLog}
+          />
+        )}
+      </NoticeToasts>
       <NewPrSheet prs={visiblePrs} unit={unit} onClose={actions.closePrs} />
     </>
   );

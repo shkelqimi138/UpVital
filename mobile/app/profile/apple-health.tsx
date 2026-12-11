@@ -23,11 +23,14 @@ import {
   isSyncInProgress,
   syncNow,
 } from "../../lib/health/sync";
+import { formatDateTime } from "../../lib/format-time";
+import { usePreferences } from "../../lib/preferences";
 import { data as dataColors, spacing, typography, useTheme } from "../../lib/theme";
 
 export default function AppleHealthScreen() {
   const router = useRouter();
   const { colors, textColor } = useTheme();
+  usePreferences(); // re-render when the 12/24-hour setting changes
   // Form messages are spoken to VoiceOver while this screen is on display.
   const screenActive = useScreenActiveRef();
   // null until the stored state is read — so a connected user never sees (and taps) "Connect".
@@ -172,7 +175,7 @@ export default function AppleHealthScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={[typography.bodyLarge, { color: textColor, fontWeight: "600" }]}>Connected</Text>
                 <Text style={[typography.body, { color: colors.textSecondary }]}>
-                  Last synced: {lastSynced ? lastSynced.toLocaleString() : "never"}
+                  Last synced: {lastSynced ? formatDateTime(lastSynced) : "never"}
                 </Text>
               </View>
             </View>

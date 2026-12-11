@@ -26,6 +26,7 @@ export type Session = {
   notes: string | null;
   source: SessionSource;
   healthWorkoutId: string | null;
+  health: { calories: number | null; avgHeartRate: number | null; maxHeartRate: number | null } | null;
   exercises: SessionExercise[];
 };
 
@@ -52,6 +53,7 @@ export type SessionInput = {
   durationSeconds?: number | null;
   notes?: string | null;
   source?: SessionSource;
+  healthWorkoutId?: string;
   /** A UUID made per logging attempt; repeating it returns the first save (no duplicates). */
   clientId?: string | null;
   /** Server version acquired before the first upload, so a wipe can invalidate it. */
@@ -127,8 +129,8 @@ export async function updateSession(id: string, changes: Partial<SessionInput>):
   return apiSend<SaveResult>("PUT", `/training-sessions/${id}`, changes);
 }
 
-export async function deleteSession(id: string): Promise<void> {
-  await apiSend("DELETE", `/training-sessions/${id}`);
+export async function deleteSession(id: string, userId?: string): Promise<void> {
+  await apiSend("DELETE", `/training-sessions/${id}`, undefined, { userId });
 }
 
 /** The session a template turns into (plan's sets/reps + your last completed weights), unsaved. */
@@ -144,13 +146,4 @@ export type SessionDraft = {
 export async function getTemplatePrefill(templateId: string): Promise<SessionDraft> {
   const body = await apiGet<{ draft: SessionDraft }>(`/templates/${templateId}/prefill`, { cache: false });
   return body.draft;
-}
-
-/** One tap: logs the template as done now with your last weights. */
-export async function logTemplate(
-  templateId: string,
-  options: { clientId?: string; startedAt?: string; durationSeconds?: number } = {},
-  userId?: string,
-): Promise<SaveResult> {
-  return apiSend<SaveResult>("POST", `/templates/${templateId}/log`, options, { userId });
 }

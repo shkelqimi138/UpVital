@@ -1,5 +1,5 @@
-// Profile → Units: how weight, height, energy and temperature are shown and entered. Saved on
-// this device; everything is still stored metric, so switching back shows the original numbers.
+// Profile → Units: how weight, height, energy, temperature and times of day are shown and
+// entered. Saved on this device; everything is still stored metric, so switching back shows the original numbers.
 import { ActionSheetIOS } from "react-native";
 import { Hint, ProfilePage } from "../../components/profile/form";
 import { SettingsGroup, SettingsRow } from "../../components/ui/SettingsGroup";
@@ -43,6 +43,17 @@ const UNIT_ROWS: { key: UnitKey; title: string; options: { value: string; label:
   },
 ];
 
+// Times of day: follow the phone's 12/24-hour setting, or pick one just for UpVital.
+const CLOCK_ROW: (typeof UNIT_ROWS)[number] = {
+  key: "clock",
+  title: "Time",
+  options: [
+    { value: "auto", label: "Phone setting" },
+    { value: "12h", label: "12-hour" },
+    { value: "24h", label: "24-hour" },
+  ],
+};
+
 export default function UnitsScreen() {
   const prefs = usePreferences();
 
@@ -71,6 +82,15 @@ export default function UnitsScreen() {
             accessibilityHint="Double-tap to change"
           />
         ))}
+      </SettingsGroup>
+      <SettingsGroup title="Time format" inset={false}>
+        <SettingsRow
+          title={CLOCK_ROW.title}
+          value={CLOCK_ROW.options.find((o) => o.value === prefs.clock)?.label}
+          accessory="none"
+          onPress={() => choose(CLOCK_ROW)}
+          accessibilityHint="Double-tap to change"
+        />
       </SettingsGroup>
       <Hint>Only changes how values are shown and entered — your data stays the same.</Hint>
     </ProfilePage>

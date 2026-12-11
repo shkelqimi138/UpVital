@@ -1,5 +1,6 @@
 // How workouts read on screen: lengths, the live clock, volume and the one-line summary in History.
 // Pure, so it's unit-tested.
+import { formatClockTime } from "../format-time";
 import type { SessionSummary } from "../api/training-sessions";
 import { toDisplayWeight, type WeightUnit } from "../units";
 
@@ -78,5 +79,5 @@ export function formatSessionDay(iso: string, now: Date = new Date()): string {
 
 /** The time of day as the phone shows times: "18:04" or "6:04 PM". */
 export function formatTimeOfDay(iso: string): string {
-  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return formatClockTime(new Date(iso));
 }

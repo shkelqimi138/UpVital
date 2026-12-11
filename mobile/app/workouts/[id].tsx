@@ -9,6 +9,7 @@ import { useTheme } from "../../lib/theme";
 import { usePreferences } from "../../lib/preferences";
 import { toDisplayEnergy, UNIT_LABEL } from "../../lib/units";
 import { workoutLabel } from "../../lib/workout-labels";
+import { formatDateTime } from "../../lib/format-time";
 
 function formatDuration(seconds: number | null): string {
   if (seconds === null) return "–";
@@ -73,13 +74,13 @@ export default function WorkoutDetailScreen() {
       <View style={styles.section}>
         <Row
           label="Start"
-          value={new Date(workout.start_date).toLocaleString()}
+          value={formatDateTime(new Date(workout.start_date))}
           textColor={textColor}
           subtleColor={subtleColor}
         />
         <Row
           label="End"
-          value={new Date(workout.end_date).toLocaleString()}
+          value={formatDateTime(new Date(workout.end_date))}
           textColor={textColor}
           subtleColor={subtleColor}
         />

@@ -4,18 +4,31 @@
 
 // Where splitting the name wouldn't read the way Apple's own apps show it.
 const SPECIAL = new Map<string, string>([
-  ["highIntensityIntervalTraining", "HIIT"],
-  ["swimBikeRun", "Multisport"],
-  ["mindAndBody", "Mind & Body"],
-  ["preparationAndRecovery", "Preparation & Recovery"],
+  ["highintensityintervaltraining", "HIIT"],
+  ["swimbikerun", "Multisport"],
+  ["mindandbody", "Mind & Body"],
+  ["preparationandrecovery", "Preparation & Recovery"],
   ["other", "Workout"],
+  ["traditionalstrengthtraining", "Traditional Strength Training"],
+  ["functionalstrengthtraining", "Functional Strength Training"],
+  ["coretraining", "Core Training"],
+  ["crosstraining", "Cross Training"],
+  ["martialarts", "Martial Arts"],
+  ["cardiodance", "Cardio Dance"],
+  ["socialdance", "Social Dance"],
+  ["kickboxing", "Kickboxing"],
+  ["boxing", "Boxing"],
+  ["yoga", "Yoga"],
+  ["pilates", "Pilates"],
+  ["climbing", "Climbing"],
+  ["dance", "Dance"],
 ]);
 
 export function workoutLabel(type: string | null | undefined): string {
-  const name = (type ?? "").trim().replace(/^HKWorkoutActivityType/, "");
+  const name = (type ?? "").trim().replace(/^HKWorkoutActivityType/i, "");
   // Empty, or an activity-type number this app version doesn't know by name.
   if (!name || /^\d+$/.test(name)) return "Workout";
-  const special = SPECIAL.get(name) ?? SPECIAL.get(name.charAt(0).toLowerCase() + name.slice(1));
+  const special = SPECIAL.get(name.toLowerCase());
   if (special) return special;
   return name
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")

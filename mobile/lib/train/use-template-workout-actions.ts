@@ -1,27 +1,29 @@
-// Shared Log / Start, online Undo and PR feedback for template cards in Today and Train.
+// Shared one-tap logging, online Undo and PR feedback for Today and Train.
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { friendlyMessage } from "../api/client";
 import type { Template } from "../api/templates";
+import type { HealthWorkoutSuggestion } from "../api/today";
 import { deleteSession, getTemplatePrefill, type NewPr } from "../api/training-sessions";
 import { useAuth } from "../auth/auth-context";
 import { newClientId } from "./live-draft";
-import { formFromDraft, oneTapInput } from "./session-form";
+import { formFromDraft, oneTapInput, timedHealthWorkoutInput } from "./session-form";
 import { localSessionDate } from "./session-format";
 import { useStartLive } from "./use-start-live";
-import { pendingOneTapTemplateIds } from "./workout-outbox";
+import { healthWorkoutIdForSave, pendingOneTapTemplateIds, type WorkoutSave } from "./workout-outbox";
 import { getWorkoutOutbox } from "./workout-sync";
 
 type LoggableTemplate = Pick<Template, "id" | "name" | "kind" | "defaultDurationMinutes" | "draft">;
-const LOGGED_NOTICE_MS = 10_000;
+type LoggedWorkout = { id: string; name: string; healthWorkoutId?: string };
+const LOGGED_NOTICE_MS = 5_000;
 
 export function useTemplateWorkoutActions(afterUndo: () => Promise<void>) {
   const router = useRouter();
-  const { session } = useAuth();
+  const { session, isGuest } = useAuth();
   const userId = session?.user.id;
   const { start, starting, openLive } = useStartLive();
   const [logging, setLogging] = useState<string | null>(null);
-  const [logged, setLogged] = useState<{ id: string; name: string } | null>(null);
+  const [logged, setLogged] = useState<LoggedWorkout | null>(null);
   const [undoing, setUndoing] = useState(false);
   const [prs, setPrs] = useState<NewPr[]>([]);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -34,32 +36,17 @@ export function useTemplateWorkoutActions(afterUndo: () => Promise<void>) {
     return () => clearTimeout(timer);
   }, [logged, prs.length]);
 
-  async function logNow(template: LoggableTemplate) {
-    if (template.kind === "timed" && !template.defaultDurationMinutes) {
-      router.push({ pathname: "/train/session/[id]", params: { id: "new", templateId: template.id } });
-      return;
-    }
+  async function submitLog(id: string, makeSave: () => WorkoutSave | Promise<WorkoutSave>) {
     if (loggingRef.current || !userId) return;
-    const outbox = getWorkoutOutbox(userId);
-    const now = new Date();
-    const day = localSessionDate(now);
-    if (pendingOneTapTemplateIds(outbox.getSnapshot().entries, day).has(template.id)) return;
     loggingRef.current = true;
-    setLogging(template.id);
+    setLogging(id);
     setActionError(null);
     setLogged(null);
     try {
-      const input = oneTapInput(template.draft ?? (await getTemplatePrefill(template.id)));
-      const saved = await outbox.submit({
-        kind: "session",
-        clientId: newClientId(),
-        name: input.name,
-        templateId: template.id,
-        startedAt: now.toISOString(),
-        input,
-      });
+      const save = await makeSave();
+      const saved = await getWorkoutOutbox(userId).submit(save);
       if (saved) {
-        setLogged({ id: saved.id, name: input.name });
+        setLogged({ id: saved.id, name: save.name, healthWorkoutId: healthWorkoutIdForSave(save) });
         setPrs(saved.newPrs);
       }
     } catch (err) {
@@ -70,12 +57,67 @@ export function useTemplateWorkoutActions(afterUndo: () => Promise<void>) {
     }
   }
 
+  async function logNow(template: LoggableTemplate) {
+    if (template.kind === "timed" && !template.defaultDurationMinutes) {
+      router.push({ pathname: "/train/session/[id]", params: { id: "new", templateId: template.id } });
+      return;
+    }
+    if (!userId) return;
+    const now = new Date();
+    const { entries } = getWorkoutOutbox(userId).getSnapshot();
+    if (pendingOneTapTemplateIds(entries, localSessionDate(now)).has(template.id)) return;
+    await submitLog(template.id, async () => {
+      const input = oneTapInput(template.draft ?? (await getTemplatePrefill(template.id)));
+      return {
+        kind: "session",
+        clientId: newClientId(),
+        name: input.name,
+        templateId: template.id,
+        startedAt: now.toISOString(),
+        input,
+      };
+    });
+  }
+
+  async function logHealthWorkout(
+    workout: HealthWorkoutSuggestion,
+    label: string,
+    template?: Pick<Template, "id" | "name">,
+  ) {
+    if (!userId || isGuest || (!template && workout.kind !== "timed")) return;
+    const outbox = getWorkoutOutbox(userId);
+    const { entries, resolvedHealthWorkoutIds } = outbox.getSnapshot();
+    if (
+      resolvedHealthWorkoutIds.has(workout.workoutId) ||
+      entries.some(({ save }) => healthWorkoutIdForSave(save) === workout.workoutId)
+    ) {
+      return;
+    }
+    await submitLog(workout.workoutId, () => {
+      const common = {
+        clientId: newClientId(),
+        startedAt: workout.startedAt,
+        name: template?.name ?? label,
+      };
+      return template
+        ? {
+            ...common,
+            kind: "template",
+            templateId: template.id,
+            durationSeconds: workout.durationSeconds ?? undefined,
+            healthWorkoutId: workout.workoutId,
+          }
+        : { ...common, kind: "session", templateId: null, input: timedHealthWorkoutInput(workout, label) };
+    });
+  }
+
   async function undoLog() {
-    if (!logged || undoing) return;
+    if (!logged || undoing || !userId) return;
     setUndoing(true);
     setActionError(null);
     try {
-      await deleteSession(logged.id);
+      await deleteSession(logged.id, userId);
+      if (logged.healthWorkoutId) getWorkoutOutbox(userId).allowHealthWorkout(logged.healthWorkoutId);
       setLogged(null);
       void afterUndo();
     } catch (err) {
@@ -107,6 +149,7 @@ export function useTemplateWorkoutActions(afterUndo: () => Promise<void>) {
     closePrs: () => setPrs([]),
     actionError,
     logNow,
+    logHealthWorkout,
     undoLog,
     editLog,
     startTemplate,

@@ -105,6 +105,10 @@ create table if not exists workouts (
   created_at timestamptz not null default now(),
   unique (user_id, data_source, source_uuid)
 );
+-- Phase 6: the user tapped Dismiss on Today's "Log this workout?" card for this Health workout.
+alter table workouts add column if not exists session_prompt_dismissed_at timestamptz;
+-- Phase 6: Today reads a user's last few days of workouts.
+create index if not exists workouts_user_start_idx on workouts(user_id, start_date desc);
 
 create index if not exists workouts_user_id_idx on workouts(user_id, start_date);
 

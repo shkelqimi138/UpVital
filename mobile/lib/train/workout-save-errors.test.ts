@@ -2,7 +2,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ApiError, assertSessionOwner } from "../api/api-error";
-import { WORKOUT_DATA_DELETED, workoutSaveErrorAction } from "./workout-save-errors";
+import {
+  HEALTH_WORKOUT_UNAVAILABLE,
+  WORKOUT_DATA_DELETED,
+  workoutSaveErrorAction,
+} from "./workout-save-errors";
 
 test("a queued write is refused under another account's session", () => {
   assert.throws(
@@ -43,4 +47,18 @@ test("network, server and rate-limit failures are retried", () => {
   assert.deepEqual(workoutSaveErrorAction(new ApiError("server", "Oops", 503)), { kind: "retry" });
   assert.deepEqual(workoutSaveErrorAction(new ApiError("client", "Slow down", 429)), { kind: "retry" });
   assert.deepEqual(workoutSaveErrorAction(new Error("socket hang up")), { kind: "retry" });
+});
+
+test("the Health link conflict is quiet and a missing workout has a short message", () => {
+  assert.deepEqual(workoutSaveErrorAction(new ApiError("client", "Conflict", 409, "health_workout_linked")), {
+    kind: "resolve_health",
+  });
+  assert.deepEqual(
+    workoutSaveErrorAction(new ApiError("client", "Not found", 404, "health_workout_not_found")),
+    { kind: "resolve_health", message: HEALTH_WORKOUT_UNAVAILABLE },
+  );
+  assert.deepEqual(workoutSaveErrorAction(new ApiError("client", "Template deleted.", 404)), {
+    kind: "reject",
+    message: "Template deleted.",
+  });
 });

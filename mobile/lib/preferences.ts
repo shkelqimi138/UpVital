@@ -1,9 +1,12 @@
-// App preferences (units), kept on this device per account — no server round-trip,
+// App preferences (units, clock), kept on this device per account — no server round-trip,
 // nothing in the database. A tiny store read with usePreferences(); setPreference() saves and
 // notifies. Another account signing in on the same phone starts from its own (or the defaults).
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { getCalendars } from "expo-localization";
+import { AppState } from "react-native";
 import { useSyncExternalStore } from "react";
-import { DEFAULT_PREFERENCES, parsePreferences, type Preferences } from "./preferences-core";
+import { setUse24HourClock } from "./format-time";
+import { DEFAULT_PREFERENCES, parsePreferences, resolveClock, type Preferences } from "./preferences-core";
 
 const STORAGE_KEY_PREFIX = "upvital.preferences.v1";
 
@@ -12,9 +15,33 @@ let current: Preferences = DEFAULT_PREFERENCES;
 let currentKey: string | null = null;
 const listeners = new Set<() => void>();
 
+/** The phone's own 12/24-hour setting (Settings → General → Date & Time), or null if unknown. */
+function phoneUses24h(): boolean | null {
+  try {
+    return getCalendars()[0]?.uses24hourClock ?? null;
+  } catch {
+    return null;
+  }
+}
+
+let resolvedClock: boolean | null = resolveClock(DEFAULT_PREFERENCES.clock, phoneUses24h());
+setUse24HourClock(resolvedClock);
+
 function emit() {
+  // Every time on screen reads the clock from lib/format-time, so keep it in step first.
+  resolvedClock = resolveClock(current.clock, phoneUses24h());
+  setUse24HourClock(resolvedClock);
   for (const listener of listeners) listener();
 }
+
+// "Phone setting" follows a 12/24-hour change made in iOS Settings while the app was away: a new
+// snapshot re-renders every screen that reads preferences.
+AppState.addEventListener("change", (state) => {
+  if (state !== "active" || current.clock !== "auto") return;
+  if (resolveClock("auto", phoneUses24h()) === resolvedClock) return;
+  current = { ...current };
+  emit();
+});
 
 /** Loads this user's saved preferences (the defaults when signed out). Called whenever the
  *  session changes. */

@@ -2,6 +2,7 @@
 // storage and the API adapter so retries and concurrency can be tested without React Native.
 import type { NewPr, SaveResult, SessionInput } from "../api/training-sessions";
 import { localSessionDate } from "./session-format";
+import type { SaveErrorAction } from "./workout-save-errors";
 
 export type WorkoutSave = {
   clientId: string;
@@ -9,7 +10,7 @@ export type WorkoutSave = {
   startedAt: string;
   templateId: string | null;
 } & (
-  | { kind: "template"; templateId: string; durationSeconds?: number }
+  | { kind: "template"; templateId: string; durationSeconds?: number; healthWorkoutId?: string }
   | { kind: "session"; input: SessionInput }
 );
 
@@ -20,6 +21,8 @@ type Snapshot = {
   foregroundId: string | null;
   revision: number;
   celebrations: readonly NewPr[][];
+  resolvedHealthWorkoutIds: ReadonlySet<string>;
+  healthWorkoutNotice: { message: string } | null;
 };
 
 type OutboxDependencies = {
@@ -27,8 +30,12 @@ type OutboxDependencies = {
   write: (entries: readonly Entry[]) => Promise<void>;
   getWriteVersion: () => Promise<number>;
   send: (save: WorkoutSave, writeVersion: number) => Promise<SaveResult>;
-  onError: (error: unknown) => { kind: "retry" | "pause" | "discard" } | { kind: "reject"; message: string };
+  onError: (error: unknown) => SaveErrorAction;
 };
+
+export function healthWorkoutIdForSave(save: WorkoutSave): string | undefined {
+  return save.kind === "session" ? save.input.healthWorkoutId : save.healthWorkoutId;
+}
 
 /** Templates with a one-tap Log for `day` (YYYY-MM-DD, phone time) still waiting to sync. Today and
  * Train both disable Log for these, so one tap can't queue the same workout twice. */
@@ -37,8 +44,7 @@ export function pendingOneTapTemplateIds(entries: readonly OutboxEntry[], day: s
   for (const { save, error } of entries) {
     if (
       !error &&
-      save.kind === "session" &&
-      save.input.source === "one_tap" &&
+      (save.kind === "session" ? save.input.source === "one_tap" : !!save.healthWorkoutId) &&
       save.templateId !== null &&
       localSessionDate(new Date(save.startedAt)) === day
     ) {
@@ -48,7 +54,14 @@ export function pendingOneTapTemplateIds(entries: readonly OutboxEntry[], day: s
   return ids;
 }
 
-export const EMPTY_OUTBOX: Snapshot = { entries: [], foregroundId: null, revision: 0, celebrations: [] };
+export const EMPTY_OUTBOX: Snapshot = {
+  entries: [],
+  foregroundId: null,
+  revision: 0,
+  celebrations: [],
+  resolvedHealthWorkoutIds: new Set(),
+  healthWorkoutNotice: null,
+};
 
 export class WorkoutOutbox {
   private state = EMPTY_OUTBOX;
@@ -118,7 +131,7 @@ export class WorkoutOutbox {
     });
   }
 
-  /** Null means the request is safely on the phone and sync will finish it. */
+  /** Returns a session for a confirmed save, or null if sync will finish it or the suggestion is gone. */
   submit(save: WorkoutSave): Promise<SaveResult | null> {
     if (this.erasing) return Promise.reject(new Error("Workout data is being deleted."));
     const existing = this.submissions.get(save.clientId);
@@ -157,8 +170,10 @@ export class WorkoutOutbox {
 
   private async deliver(entry: Entry, generation: number, foreground: boolean) {
     const id = entry.save.clientId;
+    const healthId = healthWorkoutIdForSave(entry.save);
     const remove = (entries: readonly Entry[]) => entries.filter((item) => item.save.clientId !== id);
-    let result: SaveResult;
+    let result: SaveResult | null = null;
+    let healthMessage: string | undefined;
     try {
       const version = entry.writeVersion ?? (await this.deps.getWriteVersion());
       if (this.erasing || generation !== this.generation) return "pause";
@@ -172,36 +187,41 @@ export class WorkoutOutbox {
     } catch (error) {
       if (generation !== this.generation) return "pause";
       const disposition = this.deps.onError(error);
-      if (disposition.kind === "discard") {
+      if (disposition.kind === "resolve_health") {
+        healthMessage = disposition.message;
+      } else if (disposition.kind === "discard") {
         await this.change(generation, remove);
         if (foreground) throw error;
         return "rejected";
-      }
-      if (disposition.kind !== "reject") return disposition.kind;
-      if (foreground) {
+      } else if (disposition.kind !== "reject") {
+        return disposition.kind;
+      } else if (foreground) {
         await this.change(generation, remove);
         throw error;
+      } else {
+        await this.change(generation, (entries) =>
+          entries.map((item) => (item.save.clientId === id ? { ...item, error: disposition.message } : item)),
+        );
+        return "rejected";
       }
-      await this.change(generation, (entries) =>
-        entries.map((item) => (item.save.clientId === id ? { ...item, error: disposition.message } : item)),
-      );
-      return "rejected";
     }
 
     try {
-      if (!(await this.change(generation, remove))) return "pause";
+      if (!(await this.change(generation, remove)) || generation !== this.generation) return "pause";
     } catch {
-      // The save already reached the server. Keep the durable entry and acknowledge it on retry.
+      // Keep the durable entry until the phone can record the server's outcome.
       return "retry";
     }
     this.publish({
+      ...this.resolveHealthWorkout(healthId),
       revision: this.state.revision + 1,
+      ...(healthMessage ? { healthWorkoutNotice: { message: healthMessage } } : {}),
       celebrations:
-        !foreground && result.newPrs.length
+        !foreground && result?.newPrs.length
           ? [...this.state.celebrations, result.newPrs]
           : this.state.celebrations,
     });
-    return result;
+    return result ?? "resolved";
   }
 
   /** Returns whether another attempt is needed while the app is online. */
@@ -241,6 +261,26 @@ export class WorkoutOutbox {
 
   dismissCelebration() {
     this.publish({ celebrations: this.state.celebrations.slice(1) });
+  }
+
+  private resolveHealthWorkout(id: string | undefined): Partial<Snapshot> {
+    // Keep a completed save off Today while a refresh is in flight or still showing its cache.
+    return id ? { resolvedHealthWorkoutIds: new Set([...this.state.resolvedHealthWorkoutIds, id]) } : {};
+  }
+
+  reconcileHealthWorkouts(suggestedIds: ReadonlySet<string>) {
+    const resolved = this.state.resolvedHealthWorkoutIds;
+    const remaining = new Set([...resolved].filter((id) => suggestedIds.has(id)));
+    if (remaining.size !== resolved.size) this.publish({ resolvedHealthWorkoutIds: remaining });
+  }
+
+  allowHealthWorkout(id: string) {
+    const resolved = new Set(this.state.resolvedHealthWorkoutIds);
+    if (resolved.delete(id)) this.publish({ resolvedHealthWorkoutIds: resolved });
+  }
+
+  dismissHealthWorkoutNotice(notice: Snapshot["healthWorkoutNotice"]) {
+    if (notice === this.state.healthWorkoutNotice) this.publish({ healthWorkoutNotice: null });
   }
 
   /** Hold new uploads during deletion. Pin unsent entries too, in case the wipe commits but
