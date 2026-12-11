@@ -6,7 +6,14 @@ import { apiSend } from "./api/client";
 // were switched off (iOS then no longer hands the token out).
 const REGISTERED_TOKEN_KEY = "upvital.push-token.v1";
 
-/** Whether iOS lets UpVital show notifications (the switch in Profile shows off when it doesn't). */
+/** iOS's answer for this phone: "denied" only once the person tapped Don't Allow (or turned
+ *  notifications off in Settings); "undetermined" while the prompt hasn't been answered. */
+export async function notificationStatus(): Promise<"granted" | "denied" | "undetermined"> {
+  const { status } = await Notifications.getPermissionsAsync();
+  return status === "granted" ? "granted" : status === "denied" ? "denied" : "undetermined";
+}
+
+/** Whether iOS lets UpVital show notifications on this phone. */
 export async function notificationsAllowed(): Promise<boolean> {
   const { status } = await Notifications.getPermissionsAsync();
   return status === "granted";

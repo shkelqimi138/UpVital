@@ -58,7 +58,10 @@ export function setupBirthdate(year: string, currentYear: number): Result<string
   const age = currentYear - Number(value);
   // A January 1 date: anyone born in that year has turned MIN_AGE by now (server checks the same).
   if (!/^\d{4}$/.test(value) || age < MIN_AGE || age > 100) {
-    return { ok: false, error: `Enter a year from ${currentYear - 100} to ${currentYear - MIN_AGE}.` };
+    return {
+      ok: false,
+      error: `UpVital is for people aged ${MIN_AGE} and over. Enter a year from ${currentYear - 100} to ${currentYear - MIN_AGE}.`,
+    };
   }
   return { ok: true, value: `${value}-01-01` };
 }

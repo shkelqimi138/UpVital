@@ -29,7 +29,7 @@ import { unitSystemLabel } from "../../lib/preferences-core";
 import { avatarInitials, getProfile, updateProfile } from "../../lib/api/profile";
 import { formatHour } from "../../lib/format-time";
 import { confirmAiConsent } from "../../lib/ai-consent";
-import { notificationsAllowed, registerForPushNotifications, unregisterPushToken } from "../../lib/push";
+import { notificationStatus, registerForPushNotifications, unregisterPushToken } from "../../lib/push";
 import { useAuth } from "../../lib/auth/auth-context";
 import { supabase } from "../../lib/auth/supabase";
 import { brand, data as dataColors, layout, radius, spacing, typography, useTheme } from "../../lib/theme";
@@ -56,15 +56,15 @@ export default function ProfileScreen() {
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   // iOS permission for this phone. The switch shows the account's setting (it covers every phone);
   // when iOS blocks notifications here, the row says so and leads to iOS Settings.
-  const [pushAllowed, setPushAllowed] = useState<boolean | null>(null);
+  const [pushStatus, setPushStatus] = useState<"granted" | "denied" | "undetermined" | null>(null);
 
   // Coming back from iOS Settings doesn't refocus the tab: check again on every return (the
   // phone itself is registered for pushes on return by lib/auth/auth-context.tsx).
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state !== "active" || isGuest) return;
-      notificationsAllowed()
-        .then(setPushAllowed)
+      notificationStatus()
+        .then(setPushStatus)
         .catch(() => {});
     });
     return () => subscription.remove();
@@ -88,8 +88,8 @@ export default function ProfileScreen() {
   useFocusEffect(
     useCallback(() => {
       if (!isGuest) isConnected().then(setHealthConnected);
-      notificationsAllowed()
-        .then(setPushAllowed)
+      notificationStatus()
+        .then(setPushStatus)
         .catch(() => {});
       getProfile()
         .then((profile) => {
@@ -103,11 +103,11 @@ export default function ProfileScreen() {
   );
 
   async function handleToggleNotifications(next: boolean) {
-    if (next && !pushAllowed) {
+    if (next && pushStatus !== "granted") {
       // The setting covers every phone, so it's saved either way; this phone also needs iOS
       // permission (once denied, iOS won't ask again: point to Settings).
       const allowed = await registerForPushNotifications().catch(() => false);
-      setPushAllowed(allowed);
+      setPushStatus(await notificationStatus().catch(() => (allowed ? "granted" : "denied")));
       if (!allowed) explainBlockedNotifications();
     }
     setNotificationsEnabled(next); // optimistic
@@ -259,7 +259,7 @@ export default function ProfileScreen() {
             />
             <SettingsRow
               title="Daily insight notifications"
-              subtitle={notificationsEnabled && pushAllowed === false ? "Off in iOS Settings" : undefined}
+              subtitle={notificationsEnabled && pushStatus === "denied" ? "Off in iOS Settings" : undefined}
               icon="bell"
               iconColor="#FFFFFF"
               iconBackground={dataColors.calories}

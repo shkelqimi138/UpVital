@@ -276,7 +276,7 @@ export async function confirmDiscardWaitingWorkouts(error: PendingGuestLoginErro
     Alert.alert(
       "Delete waiting workouts?",
       error.message +
-        "\n\nYou can delete the waiting workouts, templates, PRs and weigh-ins and try logging in again. This can't be undone.",
+        "\n\nYou can delete the waiting workouts, templates, PRs and weigh-ins and carry on logging in. This can't be undone.",
       [
         { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
         { text: "Delete", style: "destructive", onPress: () => resolve(true) },

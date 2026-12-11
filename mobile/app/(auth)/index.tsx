@@ -84,8 +84,13 @@ export default function LoginScreen() {
     setError(null);
   }
 
-  async function handleLogin() {
+  // The button and the keyboard's Go key: ignored while a login is running.
+  function handleLogin() {
     if (loading) return;
+    void logIn();
+  }
+
+  async function logIn() {
     setError(null);
     blockedError.current = false;
     setNotice(null);
@@ -153,7 +158,8 @@ export default function LoginScreen() {
     }
   }
 
-  latestLogin.current = handleLogin;
+  // The retry skips handleLogin's busy check: that render's `loading` is still true.
+  latestLogin.current = logIn;
 
   async function handleResend() {
     setError(null);
