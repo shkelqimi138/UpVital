@@ -6,7 +6,7 @@ import { DAY_MS, dayFromYmd, rangePeriod, rangeStart, type ProgressRange } from 
 import { localSessionDate } from "./session-format";
 import { parseDecimal } from "./template-form";
 
-/** Mirrors the server's checks (backend lib/training.ts LIMITS.minBodyWeightKg / maxBodyWeightKg,
+/** Mirrors the server's checks (backend/src/lib/training/training.ts LIMITS.minBodyWeightKg / maxBodyWeightKg,
  *  and EARLIEST for the date). */
 export const WEIGHT_LIMITS = { minKg: 20, maxKg: 400, earliest: "2000-01-01" } as const;
 

@@ -1,11 +1,11 @@
 // Form state for a workout being logged or edited — a live session, a manual log or one from your
 // history — and its conversion to the API. Same weight rules as the template form: typed in the
 // user's unit (kg or lb), stored as kg, and a weight the user didn't touch is sent back exactly as
-// stored. Limits mirror the server's (backend/src/lib/training.ts). Pure, so it's unit-tested.
+// stored. Limits mirror the server's (backend/src/lib/training/training.ts). Pure, so it's unit-tested.
 import type { SessionKind } from "../api/templates";
 import type { Session, SessionDraft, SessionInput, SetEntry } from "../api/training-sessions";
 import { fromDisplayWeight, toDisplayWeight, type WeightUnit } from "../units";
-import { newRowKey, parseDecimal } from "./template-form";
+import { newRowKey, parseDecimal, parseWhole } from "./template-form";
 
 export const SESSION_LIMITS = {
   name: 60,
@@ -207,11 +207,6 @@ export type SessionFields = Pick<
 >;
 
 export type SessionFormResult = { ok: true; value: SessionFields } | { ok: false; error: string };
-
-function parseWhole(text: string): number {
-  const t = text.trim();
-  return /^\d+$/.test(t) ? Number(t) : NaN;
-}
 
 /**
  * Validates the form and builds the fields the API takes. `live` is for finishing a live session:

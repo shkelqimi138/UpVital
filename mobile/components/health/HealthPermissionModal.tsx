@@ -14,8 +14,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { HistoryChoice } from "../../lib/health/sync";
 import { brand, radius, spacing, typography, useTheme } from "../../lib/theme";
-import { Icon, IconName } from "./Icon";
-import { SegmentedControl } from "./SegmentedControl";
+import { Icon, IconName } from "../ui/Icon";
+import { SegmentedControl } from "../ui/SegmentedControl";
 
 type HealthPermissionModalProps = {
   visible: boolean;

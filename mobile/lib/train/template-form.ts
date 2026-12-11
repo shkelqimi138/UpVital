@@ -1,7 +1,7 @@
 // The template editor's form state and its conversion to/from the API. Weights are typed in the
 // user's unit (kg or lb) and stored as kg; a weight the user didn't touch is sent back exactly as
 // stored, so opening and saving a template can't nudge it through a kg → lb → kg round trip.
-// Limits mirror the server's (backend/src/lib/training.ts) so mistakes show before saving.
+// Limits mirror the server's (backend/src/lib/training/training.ts) so mistakes show before saving.
 // Pure, so it's unit-tested.
 import type { SessionKind, Template, TemplateInput } from "../api/templates";
 import { fromDisplayWeight, toDisplayWeight, type WeightUnit } from "../units";
@@ -110,7 +110,7 @@ export function parseDecimal(text: string): number {
   return /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
 }
 
-function parseWhole(text: string): number {
+export function parseWhole(text: string): number {
   const t = text.trim();
   return /^\d+$/.test(t) ? Number(t) : NaN;
 }

@@ -104,7 +104,7 @@ export async function getWorkoutWriteVersion(userId: string): Promise<number> {
 }
 
 /** The server's answer to a session that names a template that's gone — deleted, maybe on another
- *  device (backend/src/lib/training-store.ts, saveSession). */
+ *  device (backend/src/lib/training/training-store.ts, saveSession). */
 const UNKNOWN_TEMPLATE = "Unknown template.";
 
 /**
@@ -144,13 +144,4 @@ export type SessionDraft = {
 export async function getTemplatePrefill(templateId: string): Promise<SessionDraft> {
   const body = await apiGet<{ draft: SessionDraft }>(`/templates/${templateId}/prefill`, { cache: false });
   return body.draft;
-}
-
-/** One tap: logs the template as done now with your last weights. */
-export async function logTemplate(
-  templateId: string,
-  options: { clientId?: string; startedAt?: string; durationSeconds?: number } = {},
-  userId?: string,
-): Promise<SaveResult> {
-  return apiSend<SaveResult>("POST", `/templates/${templateId}/log`, options, { userId });
 }

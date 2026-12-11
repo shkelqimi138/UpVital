@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BackupCard } from "../../components/auth/BackupCard";
 import { GuestMergeCard } from "../../components/auth/GuestMergeCard";
 import { readGuestStashes } from "../../lib/auth/guest-merge";
-import { useAccount } from "../../components/profile/use-account";
+import { useAccount } from "../../lib/profile/use-account";
 import { Icon } from "../../components/ui/Icon";
 import { SettingsGroup, SettingsRow } from "../../components/ui/SettingsGroup";
 import { clearApiCache } from "../../lib/api/client";

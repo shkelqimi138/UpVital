@@ -10,6 +10,7 @@ import { tabularNums, typography } from "./typography";
 
 export { isHigherBetter, METRIC_HIGHER_IS_BETTER } from "./polarity";
 export { countUpEasing } from "./motion";
+export { scoreBandColor } from "./colors";
 export {
   tabularNums,
   typography,

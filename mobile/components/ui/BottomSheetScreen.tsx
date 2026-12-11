@@ -11,11 +11,8 @@ type BottomSheetScreenProps = {
   children: React.ReactNode;
 };
 
-// Half-height sheet rendered over a `presentation: "transparentModal"` route.
-// Deliberately plain React Native (no @gorhom/bottom-sheet): gorhom v5 + reanimated 4
-// on the New Architecture wasn't honoring the snap point OR dismissing on this setup.
-// Here dismissal is guaranteed — backdrop tap, chevron, and swipe-down all call
-// router.back(), the same navigation the rest of the app relies on.
+// Half-height sheet for a transparent modal route. The backdrop, chevron, and swipe gesture
+// all dismiss it through router.back().
 export function BottomSheetScreen({ title, leadingIcon, children }: BottomSheetScreenProps) {
   const { colors, radius, spacing } = useTheme();
   const router = useRouter();

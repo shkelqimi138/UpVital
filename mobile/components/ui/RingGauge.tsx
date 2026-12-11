@@ -1,7 +1,7 @@
 // Skia ring gauge for a 0-100 score
 import { Canvas, Path, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
 import { StyleSheet, Text, View } from "react-native";
-import { useTheme } from "../../lib/theme";
+import { scoreBandColor, useTheme } from "../../lib/theme";
 
 type RingGaugeProps = {
   value: number | null; // 0-100
@@ -16,12 +16,6 @@ type RingGaugeProps = {
 // The gauge is a ~270deg arc opening at the bottom, like a speedometer (spec §1.3/§3.2).
 const START_ANGLE = 135;
 const SWEEP_ANGLE = 270;
-
-function statusColor(value: number, accent: ReturnType<typeof useTheme>["colors"]["accent"]): string {
-  if (value >= 70) return accent.green;
-  if (value >= 40) return accent.yellow;
-  return accent.red;
-}
 
 export function RingGauge({ value, size = 200, strokeWidth = 16, label, rainbow = false }: RingGaugeProps) {
   const { colors, textColor } = useTheme();
@@ -38,7 +32,7 @@ export function RingGauge({ value, size = 200, strokeWidth = 16, label, rainbow 
   const progressSweep = (clamped / 100) * SWEEP_ANGLE;
   const progressPath = Skia.PathBuilder.Make().addArc(rect, START_ANGLE, progressSweep).build();
 
-  const solidColor = rainbow ? colors.accent.green : statusColor(clamped, colors.accent);
+  const solidColor = rainbow ? colors.accent.green : scoreBandColor(clamped, colors.accent);
 
   return (
     <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>

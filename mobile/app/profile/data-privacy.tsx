@@ -11,7 +11,7 @@ import {
   ProfilePage,
   TextButton,
 } from "../../components/profile/form";
-import { useAccount } from "../../components/profile/use-account";
+import { useAccount } from "../../lib/profile/use-account";
 import { deleteAccount, wipeMyData } from "../../lib/api/account";
 import { useAnnouncedState, useScreenActiveRef } from "../../lib/hooks/announce";
 import { clearApiCache, friendlyMessage } from "../../lib/api/client";

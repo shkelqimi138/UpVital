@@ -4,7 +4,7 @@ import { Router } from "express";
 import { pool } from "../db";
 import { requireAuth } from "../middleware/auth";
 import { isUuid } from "../lib/validate";
-import { parseSessionInput, parseTemplateInput } from "../lib/training";
+import { parseSessionInput, parseTemplateInput } from "../lib/training/training";
 import {
   copyTemplate,
   createTemplate,
@@ -14,7 +14,7 @@ import {
   sendRequestError,
   templateDrafts,
   updateTemplate,
-} from "../lib/training-store";
+} from "../lib/training/training-store";
 
 const router = Router();
 

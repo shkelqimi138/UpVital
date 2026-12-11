@@ -1,8 +1,6 @@
+// Score ring shared by the watch app and its complications.
 import SwiftUI
 
-// Progress ring matching the app's ScoreRing and the iOS widget: full track, colored arc
-// sweeping clockwise from 12 o'clock, rounded cap, value centered. Shared by the watch app
-// and (for the in-app layout) sized down for the small screen.
 struct WatchRing: View {
   let value: Double?          // 0–100, or nil for "no data"
   let color: Color

@@ -1,8 +1,8 @@
 // Daily removal of anonymous accounts idle for six calendar months. Their app data cascades
 // from auth.users. The scheduler in src/index.ts runs this once a day.
-import { pool } from "./db";
-import { GUEST_IDLE_MONTHS } from "./lib/guest";
-import { inTransaction, lockWorkoutWrites } from "./lib/training-store";
+import { pool } from "../../db";
+import { GUEST_IDLE_MONTHS } from "./guest";
+import { inTransaction, lockWorkoutWrites } from "../training/training-store";
 
 const BATCH = 200;
 

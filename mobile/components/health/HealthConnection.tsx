@@ -8,7 +8,7 @@ import { healthAdapter } from "../../lib/health";
 import { connectAppleHealth, isConnected, type HistoryChoice } from "../../lib/health/sync";
 import { spacing } from "../../lib/theme";
 import { FormMessage, PrimaryButton } from "../profile/form";
-import { HealthPermissionModal } from "../ui/HealthPermissionModal";
+import { HealthPermissionModal } from "./HealthPermissionModal";
 import { HealthReview } from "./HealthReview";
 
 export function HealthConnection({ userId }: { userId: string }) {

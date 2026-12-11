@@ -12,9 +12,9 @@ import {
   View,
 } from "react-native";
 import { Captcha, CaptchaHandle } from "../../components/auth/Captcha";
-import { AuthNotice } from "../../components/ui/AuthNotice";
-import { DismissKeyboard } from "../../components/ui/DismissKeyboard";
-import { FieldError } from "../../components/ui/FieldError";
+import { AuthNotice } from "../../components/auth/AuthNotice";
+import { DismissKeyboard } from "../../components/auth/DismissKeyboard";
+import { FieldError } from "../../components/auth/FieldError";
 import { ScreenBackground } from "../../components/ui/ScreenBackground";
 import { authErrorMessage, validateEmail } from "../../lib/auth/auth-errors";
 import { normalizeEmail } from "../../lib/auth/disposable-emails";

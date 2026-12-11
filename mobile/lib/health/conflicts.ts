@@ -1,6 +1,6 @@
 // Rules for comparing Apple Health personal details and weigh-ins on the Health tab.
 import type { WeightEntry } from "../api/weight";
-import { MAX_HEIGHT_CM } from "../profile-validation";
+import { MAX_HEIGHT_CM } from "../profile/profile-validation";
 import { entryKg } from "../train/body-weight";
 import { localSessionDate } from "../train/session-format";
 import { isHealthBirthdate } from "./min-age";

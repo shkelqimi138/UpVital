@@ -5,7 +5,7 @@ import { Router } from "express";
 import { pool } from "../db";
 import { requireAuth } from "../middleware/auth";
 import { getUserTimezone } from "../lib/timezone";
-import { listScheduledTemplates, listSessions, templateDrafts } from "../lib/training-store";
+import { listScheduledTemplates, listSessions, templateDrafts } from "../lib/training/training-store";
 
 const router = Router();
 

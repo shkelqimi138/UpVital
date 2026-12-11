@@ -15,7 +15,7 @@ import {
   toPercent,
 } from "./units";
 import { DEFAULT_PREFERENCES, parsePreferences, unitSystemLabel } from "./preferences-core";
-import { validateGoals, validatePersonalInfo } from "./profile-validation";
+import { validateGoals, validatePersonalInfo } from "./profile/profile-validation";
 
 describe("weight", () => {
   it("shows kg as stored and converts to lb", () => {

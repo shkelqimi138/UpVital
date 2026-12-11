@@ -4,7 +4,7 @@ import { Router } from "express";
 import { pool } from "../db";
 import { requireAuth } from "../middleware/auth";
 import { isUuid } from "../lib/validate";
-import { parseSessionInput, parseTimestamp, parseWriteVersion } from "../lib/training";
+import { parseSessionInput, parseTimestamp, parseWriteVersion } from "../lib/training/training";
 import {
   deleteSession,
   listSessions,
@@ -13,7 +13,7 @@ import {
   sendRequestError,
   workoutWriteVersion,
   type SessionCursor,
-} from "../lib/training-store";
+} from "../lib/training/training-store";
 
 const router = Router();
 

@@ -33,15 +33,6 @@ export function avatarInitials(displayName: string | null, email?: string | null
   return "–";
 }
 
-/** The name shown in the Home greeting — first name only, per the design's
- *  "Good morning, Alex". Falls back to the email's local part. */
-export function greetingName(displayName: string | null, email?: string | null): string | null {
-  const name = displayName?.trim();
-  if (name) return name.split(/\s+/)[0];
-  const local = email?.split("@")[0]?.trim();
-  return local ? local.charAt(0).toUpperCase() + local.slice(1) : null;
-}
-
 export async function getProfile(options?: GetOptions): Promise<Profile> {
   return apiGet<Profile>("/profile", options);
 }

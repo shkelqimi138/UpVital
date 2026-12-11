@@ -8,7 +8,7 @@ import { pool } from "../db";
 import { canHideWeight } from "../lib/health-weight";
 import { requireAccount, requireAuth } from "../middleware/auth";
 import { isUuid } from "../lib/validate";
-import { parseBodyWeightInput } from "../lib/training";
+import { parseBodyWeightInput } from "../lib/training/training";
 import { logManualWeight } from "../lib/weight-store";
 
 const router = Router();

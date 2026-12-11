@@ -2,8 +2,7 @@ import SwiftUI
 import WidgetKit
 
 // Watch-face complications (WidgetKit accessory families, watchOS 9+). They read the same
-// App Group the watch app writes on receiving scores from the iPhone. Add the shared files
-// (Shared/WatchData.swift, Shared/WatchRing.swift) to THIS target too.
+// App Group the watch app writes on receiving scores from the iPhone.
 
 struct WatchEntry: TimelineEntry {
   let date: Date

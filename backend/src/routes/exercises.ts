@@ -3,8 +3,8 @@ import { Router } from "express";
 import { pool } from "../db";
 import { requireAuth } from "../middleware/auth";
 import { isUuid } from "../lib/validate";
-import { parseExerciseInput } from "../lib/training";
-import { sendRequestError } from "../lib/training-store";
+import { parseExerciseInput } from "../lib/training/training";
+import { sendRequestError } from "../lib/training/training-store";
 
 const router = Router();
 

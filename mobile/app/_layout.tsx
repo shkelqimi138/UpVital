@@ -1,5 +1,4 @@
 // Root layout: providers, welcome gate, auth-protected routes and app-wide setup
-import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { DarkTheme, Stack, ThemeProvider, useRootNavigationState, useRouter, useSegments } from "expo-router";
 import * as Notifications from "expo-notifications";
 import { LogBox } from "react-native";
@@ -183,11 +182,9 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ThemeProvider value={DarkTheme}>
-        <BottomSheetModalProvider>
-          <AuthProvider>
-            <RootLayoutNav />
-          </AuthProvider>
-        </BottomSheetModalProvider>
+        <AuthProvider>
+          <RootLayoutNav />
+        </AuthProvider>
       </ThemeProvider>
     </GestureHandlerRootView>
   );
