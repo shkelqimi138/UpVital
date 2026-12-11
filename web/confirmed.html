@@ -30,6 +30,7 @@
     <a class="btn" href="upvital://">Open UpVital</a>
     <p class="hint">If the app doesn't open automatically, launch UpVital from your Home Screen and log in.</p>
   </div>
+  <!-- Inline on purpose: allowed in web/_headers by its sha256 hash. Editing it changes the hash; update _headers. -->
   <script>
     // Strip any auth tokens the sign-in service may append so they don't linger in the address bar / history.
     try{ if(location.hash || location.search){ history.replaceState({}, document.title, location.pathname); } }catch(e){}
