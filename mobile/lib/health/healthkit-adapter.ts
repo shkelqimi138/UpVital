@@ -1,7 +1,9 @@
 // Apple HealthKit adapter for sync and reading the personal details checked on the Health tab.
 import {
   AuthorizationRequestStatus,
+  clearBackgroundTypes,
   configureBackgroundTypes,
+  disableAllBackgroundDelivery,
   getDateOfBirthAsync,
   getRequestStatusForAuthorization,
   isHealthDataAvailable,
@@ -129,6 +131,15 @@ async function enableBackgroundDelivery(): Promise<void> {
   // tighter than the periodic background task's ~few-hour cadence. Needs the
   // com.apple.developer.healthkit.background-delivery entitlement (already present).
   await configureBackgroundTypes(BACKGROUND_TYPES, UpdateFrequency.immediate);
+}
+
+async function disableBackgroundDelivery(): Promise<void> {
+  // Clear the native observer queries and their cold-launch configuration, and cancel OS wakeups.
+  try {
+    await clearBackgroundTypes();
+  } finally {
+    await disableAllBackgroundDelivery();
+  }
 }
 
 function subscribeToChangesAdapter(onChange: () => void): () => void {
@@ -312,5 +323,6 @@ export const healthKitAdapter: HealthAdapter = {
   fetchChanges,
   fetchDateOfBirth,
   enableBackgroundDelivery,
+  disableBackgroundDelivery,
   subscribeToChanges: subscribeToChangesAdapter,
 };

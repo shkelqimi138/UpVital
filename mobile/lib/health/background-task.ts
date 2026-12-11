@@ -1,9 +1,10 @@
+// Runs periodic Health sync and manages native background delivery for the active account.
 import * as BackgroundTask from "expo-background-task";
 import * as TaskManager from "expo-task-manager";
+import { healthAdapter } from ".";
 import { finishHistoryImport, syncNow } from "./sync";
 
-// Fallback / safety net. Push-based HealthKit delivery (enableHealthBackgroundDelivery in
-// sync.ts, via the library's configureBackgroundTypes) is the primary mechanism now — it wakes
+// Push-based HealthKit delivery is the primary mechanism — it wakes
 // the app much closer to when new data lands. This periodic, OS-scheduled task still runs
 // roughly every few hours as a backstop for anything the push path misses (e.g. a device where
 // background delivery is throttled or the observer wasn't re-registered on a cold wake).
@@ -25,6 +26,19 @@ if (!TaskManager.isTaskDefined(HEALTH_SYNC_TASK)) {
   });
 }
 
-export async function registerHealthBackgroundTask(): Promise<void> {
-  await BackgroundTask.registerTaskAsync(HEALTH_SYNC_TASK, { minimumInterval: 180 });
+let backgroundUpdate = Promise.resolve();
+
+// Account changes and disconnects never wait on native work. Serialize updates so a logout
+// clears a setup already in progress, and a following login cannot be cleared by stale teardown.
+export function setHealthBackgroundSyncEnabled(enabled: boolean): void {
+  backgroundUpdate = backgroundUpdate.then(async () => {
+    await Promise.allSettled(
+      enabled
+        ? [
+            BackgroundTask.registerTaskAsync(HEALTH_SYNC_TASK, { minimumInterval: 180 }),
+            healthAdapter.enableBackgroundDelivery?.(),
+          ]
+        : [BackgroundTask.unregisterTaskAsync(HEALTH_SYNC_TASK), healthAdapter.disableBackgroundDelivery?.()],
+    );
+  });
 }

@@ -2,7 +2,7 @@
 import { useRouter } from "expo-router";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LoadError } from "../ui/LoadError";
 import { OfflineBanner } from "../ui/OfflineBanner";
@@ -22,7 +22,11 @@ import { DailyActuals, getDailyActuals } from "../../lib/api/daily-actuals";
 import { DailyMetric, getMetricForDate } from "../../lib/api/daily-metrics";
 import { getRecoveryDetail, RecoveryDetail } from "../../lib/api/recovery-detail";
 import { getSleepDetail, SleepDetail } from "../../lib/api/sleep-detail";
-import { subscribeToHealthImports } from "../../lib/health/sync";
+import {
+  isConnected,
+  subscribeToHealthConnectionChanges,
+  subscribeToHealthImports,
+} from "../../lib/health/sync";
 import { brand, data as dataColors, layout, spacing, typography, useTheme } from "../../lib/theme";
 import { usePreferences } from "../../lib/preferences";
 import { toDisplayEnergy, toDisplayTemperature, toPercent, UNIT_LABEL } from "../../lib/units";
@@ -97,6 +101,7 @@ export function HealthMetrics({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [connected, setConnected] = useState<boolean | null>(null);
   const revision = useRef(0);
 
   const load = useCallback(async () => {
@@ -146,6 +151,25 @@ export function HealthMetrics({
     return unsubscribe;
   }, [load, userId]);
 
+  useEffect(() => {
+    if (Platform.OS !== "ios" || !userId) return;
+    let connectionCheck = 0;
+    const update = () => {
+      const check = ++connectionCheck;
+      void isConnected(userId)
+        .then((value) => {
+          if (check === connectionCheck) setConnected(value);
+        })
+        .catch(() => {});
+    };
+    const unsubscribe = subscribeToHealthConnectionChanges(update);
+    update();
+    return () => {
+      connectionCheck++;
+      unsubscribe();
+    };
+  }, [userId]);
+
   async function handleRefresh() {
     setRefreshing(true);
     await load();
@@ -153,6 +177,7 @@ export function HealthMetrics({
   }
 
   const caffeineNow = caffeine.length ? Math.round(totalRemainingAt(caffeine, new Date())) : null;
+  const healthEmptyLabel = connected === false ? "Connect" : "No data yet";
 
   return (
     <ScrollView
@@ -216,6 +241,7 @@ export function HealthMetrics({
           <Card style={[styles.listCard, shadows.card]}>
             <MetricRow
               name="Heart Rate"
+              emptyLabel={healthEmptyLabel}
               display={
                 recovery?.restingHeartRate.value != null
                   ? Math.round(recovery.restingHeartRate.value).toString()
@@ -230,6 +256,7 @@ export function HealthMetrics({
             />
             <MetricRow
               name="HRV"
+              emptyLabel={healthEmptyLabel}
               display={recovery?.hrv.value != null ? Math.round(recovery.hrv.value).toString() : null}
               unit="ms"
               icon="heartPulse"
@@ -240,6 +267,7 @@ export function HealthMetrics({
             />
             <MetricRow
               name="Steps"
+              emptyLabel={healthEmptyLabel}
               display={actuals ? actuals.steps.toLocaleString() : null}
               unit="steps"
               icon="footprints"
@@ -250,6 +278,7 @@ export function HealthMetrics({
             />
             <MetricRow
               name="Calories"
+              emptyLabel={healthEmptyLabel}
               display={actuals ? toDisplayEnergy(actuals.activeCalories, energyUnit).toLocaleString() : null}
               unit={UNIT_LABEL[energyUnit]}
               icon="flame"
@@ -260,6 +289,7 @@ export function HealthMetrics({
             />
             <MetricRow
               name="Blood Oxygen"
+              emptyLabel={healthEmptyLabel}
               display={spo2 ? Math.round(toPercent(spo2.value)).toString() : null}
               unit="%"
               icon="lungs"
@@ -268,6 +298,7 @@ export function HealthMetrics({
             />
             <MetricRow
               name="Body Temp"
+              emptyLabel={healthEmptyLabel}
               display={bodyTemp ? toDisplayTemperature(bodyTemp.value, temperatureUnit).toFixed(1) : null}
               unit={UNIT_LABEL[temperatureUnit]}
               icon="thermometer"
@@ -277,6 +308,7 @@ export function HealthMetrics({
             {/* Kept from the existing app — the handoff's list has no slot for these. */}
             <MetricRow
               name="Body Fat"
+              emptyLabel={healthEmptyLabel}
               display={bodyFat ? toPercent(bodyFat.value).toFixed(1) : null}
               unit="%"
               icon="percent"
@@ -286,6 +318,7 @@ export function HealthMetrics({
             />
             <MetricRow
               name="Caffeine"
+              emptyLabel="No data yet"
               display={caffeineNow !== null ? caffeineNow.toString() : null}
               unit="mg active"
               icon="coffee"

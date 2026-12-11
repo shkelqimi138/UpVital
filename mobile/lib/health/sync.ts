@@ -479,8 +479,6 @@ async function syncOnce(): Promise<void> {
   void runBackfill().catch(() => {});
 }
 
-let bgDeliveryConfigured = false;
-
 /** Fully reset the Health connection for the current user: clears the "connected" flag, the
  *  last-sync cursor and anchors, and any pending backfill marker. After this the Profile screen shows the
  *  "Connect Apple Health" button again, so a user stuck in a "connected but never synced" state
@@ -497,30 +495,17 @@ export async function disconnectAppleHealth(): Promise<void> {
     BACKFILL_PREFIX + uid,
     HISTORY_PREFIX + uid,
   ]);
-  bgDeliveryConfigured = false;
   connectionListeners.forEach((listener) => listener());
-}
-
-/** Ask HealthKit to wake the app on new data so syncs run near-instantly instead of only on the
- *  periodic background task. Safe to call repeatedly; best-effort; no-ops when Health isn't
- *  connected yet or the adapter doesn't support it (non-iOS). */
-export async function enableHealthBackgroundDelivery(): Promise<void> {
-  if (bgDeliveryConfigured) return;
-  if (!(await isConnected())) return;
-  try {
-    await healthAdapter.enableBackgroundDelivery?.();
-    bgDeliveryConfigured = true;
-  } catch {
-    // Best-effort — the periodic background task still keeps data flowing.
-  }
 }
 
 /** Start a foreground observer that syncs shortly after HealthKit reports new data while the app
  *  is open, debounced so a burst of samples across types collapses into one sync. Returns an
  *  unsubscribe. Call only when Health is connected — observing un-authorized types is unsafe. */
 export function startHealthChangeObserver(): () => void {
+  let active = true;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const unsubscribe = healthAdapter.subscribeToChanges?.(() => {
+    if (!active) return; // A native callback may already have been queued before unsubscribe.
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
       timer = null;
@@ -528,6 +513,7 @@ export function startHealthChangeObserver(): () => void {
     }, 4000);
   });
   return () => {
+    active = false;
     if (timer) clearTimeout(timer);
     unsubscribe?.();
   };

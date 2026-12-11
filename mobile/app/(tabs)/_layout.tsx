@@ -4,9 +4,8 @@ import { useEffect, useRef } from "react";
 import { useAuth } from "../../lib/auth/auth-context";
 import { AppState, Platform } from "react-native";
 import { Icon } from "../../components/ui/Icon";
-import { registerHealthBackgroundTask } from "../../lib/health/background-task";
+import { setHealthBackgroundSyncEnabled } from "../../lib/health/background-task";
 import {
-  enableHealthBackgroundDelivery,
   isConnected,
   startHealthChangeObserver,
   subscribeToHealthConnectionChanges,
@@ -29,22 +28,24 @@ export default function TabsLayout() {
   }, [isGuest]);
 
   useEffect(() => {
-    if (Platform.OS !== "ios" || isGuest || !userId) return;
+    if (Platform.OS !== "ios") return;
+    if (isGuest || !userId) {
+      setHealthBackgroundSyncEnabled(false);
+      return;
+    }
 
     syncNow().catch(() => {});
-    let active = true;
+    let revision = 0;
+    let observing: boolean | undefined;
     let stopObserver: (() => void) | undefined;
     async function updateObservation() {
+      const check = ++revision;
       const connected = await isConnected(userId);
-      if (!active) return;
-      if (!connected) {
-        stopObserver?.();
-        stopObserver = undefined;
-      } else if (!stopObserver) {
-        registerHealthBackgroundTask().catch(() => {});
-        enableHealthBackgroundDelivery().catch(() => {});
-        stopObserver = startHealthChangeObserver();
-      }
+      if (check !== revision || connected === observing) return;
+      observing = connected;
+      setHealthBackgroundSyncEnabled(connected);
+      stopObserver?.();
+      stopObserver = connected ? startHealthChangeObserver() : undefined;
     }
     const update = () => void updateObservation().catch(() => {});
     const unsubscribe = subscribeToHealthConnectionChanges(update);
@@ -58,9 +59,10 @@ export default function TabsLayout() {
     });
 
     return () => {
-      active = false;
+      revision++;
       unsubscribe();
       subscription.remove();
+      setHealthBackgroundSyncEnabled(false);
       stopObserver?.();
     };
   }, [isGuest, userId]);

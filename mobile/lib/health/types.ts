@@ -60,6 +60,8 @@ export type HealthAdapter = {
    *  sync can run near-instantly instead of only on the periodic ~few-hour task. Best-effort:
    *  resolves regardless of whether the platform honours it. Optional / platform-specific. */
   enableBackgroundDelivery?(): Promise<void>;
+  /** Stop native background observers and clear their configuration. */
+  disableBackgroundDelivery?(): Promise<void>;
   /** Register a foreground observer that calls `onChange` when the sync'd types change, so a
    *  sync can fire while the app is open without waiting for the next poll. Returns an
    *  unsubscribe. Optional / platform-specific. */
