@@ -17,12 +17,13 @@ router.get("/export", requireAuth, async (req, res) => {
     personalRecords,
     templates,
     customExercises,
+    guestMerges,
   ] = await Promise.all([
     // Every profile field, so "Export my data" really is all of it (GDPR access / portability).
     pool.query(
       `select display_name, birthdate, timezone, height_cm, weight_goal_kg::float, weight_goal_target_date,
               step_goal, sleep_goal_hours::float, active_calorie_goal, notifications_enabled,
-              ai_consent, ai_consent_updated_at, insight_hour, created_at
+              ai_consent, ai_consent_updated_at, insight_hour, health_profile_answers, created_at
        from profiles where id = $1`,
       [userId],
     ),
@@ -32,7 +33,7 @@ router.get("/export", requireAuth, async (req, res) => {
       [userId],
     ),
     pool.query(
-      `select data_source, sample_type, value::float, unit, start_date, end_date
+      `select data_source, sample_type, value::float, unit, start_date, end_date, weight_hidden
        from raw_health_samples where user_id = $1 order by start_date`,
       [userId],
     ),
@@ -81,6 +82,12 @@ router.get("/export", requireAuth, async (req, res) => {
        from exercises where user_id = $1 order by name`,
       [userId],
     ),
+    // Records of guests moved into this account (kept ~30 days so an interrupted move can finish).
+    pool.query(
+      `select guest_id, exercise_map, guest_profile, created_at
+       from guest_merges where account_id = $1 order by created_at`,
+      [userId],
+    ),
   ]);
 
   res.setHeader("Content-Disposition", 'attachment; filename="upvital-export.json"');
@@ -95,6 +102,7 @@ router.get("/export", requireAuth, async (req, res) => {
     personalRecords: personalRecords.rows,
     workoutTemplates: templates.rows,
     customExercises: customExercises.rows,
+    guestMerges: guestMerges.rows,
   });
 });
 

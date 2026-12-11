@@ -69,7 +69,7 @@ export default function BodyFatDetailScreen() {
         {showWhy && (
           <Text style={{ color: subtleColor, fontSize: 13, lineHeight: 19 }}>
             Body fat % comes from a HealthKit-connected smart scale or manual entry in the Health app —
-            Upvital reads it, but doesn't measure it directly. Log a reading in Health and sync to see it
+            UpVital reads it, but doesn't measure it directly. Log a reading in Health and sync to see it
             here.
           </Text>
         )}

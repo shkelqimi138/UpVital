@@ -1,6 +1,7 @@
 // Checks for the Profile's Personal info and Goals pages, in the user's chosen units, so the
 // user reads a sentence instead of the API's developer-facing error. Limits mirror
 // backend/src/routes/profile.ts (stored values: cm, kg, kcal). Pure, so it's unit-tested.
+import { isUnderMinAge, MIN_AGE } from "./health/min-age";
 import {
   type EnergyUnit,
   fromDisplayEnergy,
@@ -40,6 +41,9 @@ export function validatePersonalInfo(form: {
     if (when.getTime() > Date.now()) return "Your birthdate can't be in the future.";
     const years = (Date.now() - when.getTime()) / (365.25 * DAY_MS);
     if (years > 120) return "Please check your birthdate — that's over 120 years ago.";
+    if (isUnderMinAge(form.birthdate, new Date().toISOString().slice(0, 10))) {
+      return `UpVital is for people aged ${MIN_AGE} and over.`;
+    }
   }
   if (form.heightCm !== null) {
     const cm = form.heightCm;

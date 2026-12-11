@@ -6,6 +6,7 @@ import {
   setupBirthdate,
   setupHeightInput,
   setupHeightUnit,
+  setupTemperatureUnit,
   setupWeightInput,
 } from "./setup-validation";
 
@@ -18,6 +19,8 @@ test("the device region suggests pounds and matching height units where expected
   }
   assert.equal(setupHeightUnit("lb"), "ftin");
   assert.equal(setupHeightUnit("kg"), "cm");
+  assert.equal(setupTemperatureUnit("lb"), "F");
+  assert.equal(setupTemperatureUnit("kg"), "C");
 });
 
 test("starting weight uses the existing log range and today's timestamp", () => {
@@ -48,11 +51,11 @@ test("height is validated in centimeters after converting imperial input", () =>
   assert.equal(setupHeightInput({ ...imperial, feet: "10" }, "ftin").ok, false);
 });
 
-test("birth years for ages 13 through 100 become January 1 dates", () => {
+test("birth years for ages 16 through 100 become January 1 dates", () => {
   assert.deepEqual(setupBirthdate(" 1990 ", 2026), { ok: true, value: "1990-01-01" });
-  assert.equal(setupBirthdate("2013", 2026).ok, true);
+  assert.equal(setupBirthdate("2010", 2026).ok, true);
   assert.equal(setupBirthdate("1926", 2026).ok, true);
-  for (const year of ["2014", "1925", "2027", "90", "1990-06-01"]) {
+  for (const year of ["2011", "2013", "1925", "2027", "90", "1990-06-01"]) {
     assert.equal(setupBirthdate(year, 2026).ok, false);
   }
 });

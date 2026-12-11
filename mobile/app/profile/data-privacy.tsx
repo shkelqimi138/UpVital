@@ -40,7 +40,7 @@ export default function DataPrivacyScreen() {
     setExporting(true);
     try {
       const json = await fetchExportJson();
-      await Share.share({ message: json, title: "Upvital data export" });
+      await Share.share({ message: json, title: "UpVital data export" });
     } catch (err) {
       Alert.alert("Export failed", friendlyMessage(err));
     } finally {

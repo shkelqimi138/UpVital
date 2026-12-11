@@ -4,11 +4,11 @@ import { useEffect, useRef } from "react";
 import { useAuth } from "../../lib/auth/auth-context";
 import { AppState, Platform } from "react-native";
 import { Icon } from "../../components/ui/Icon";
-import { registerHealthBackgroundTask } from "../../lib/health/background-task";
+import { setHealthBackgroundSyncEnabled } from "../../lib/health/background-task";
 import {
-  enableHealthBackgroundDelivery,
   isConnected,
   startHealthChangeObserver,
+  subscribeToHealthConnectionChanges,
   syncNow,
 } from "../../lib/health/sync";
 import { syncDeviceTimezone } from "../../lib/api/profile";
@@ -20,6 +20,7 @@ export default function TabsLayout() {
   const { colors } = useTheme();
   // Guests have no Apple Health connection or daily insight push (the server refuses both).
   const { isGuest, session } = useAuth();
+  const userId = session?.user.id;
 
   useEffect(() => {
     syncDeviceTimezone().catch(() => {});
@@ -27,18 +28,28 @@ export default function TabsLayout() {
   }, [isGuest]);
 
   useEffect(() => {
-    if (Platform.OS !== "ios" || isGuest) return;
+    if (Platform.OS !== "ios") return;
+    if (isGuest || !userId) {
+      setHealthBackgroundSyncEnabled(false);
+      return;
+    }
 
     syncNow().catch(() => {});
+    let revision = 0;
+    let observing: boolean | undefined;
     let stopObserver: (() => void) | undefined;
-    isConnected().then((connected) => {
-      if (!connected) return;
-      registerHealthBackgroundTask().catch(() => {});
-      // Push-based delivery: wake on new data (near-instant) instead of only the periodic task,
-      // plus a foreground observer so data that lands while the app is open syncs right away.
-      enableHealthBackgroundDelivery().catch(() => {});
-      stopObserver = startHealthChangeObserver();
-    });
+    async function updateObservation() {
+      const check = ++revision;
+      const connected = await isConnected(userId);
+      if (check !== revision || connected === observing) return;
+      observing = connected;
+      setHealthBackgroundSyncEnabled(connected);
+      stopObserver?.();
+      stopObserver = connected ? startHealthChangeObserver() : undefined;
+    }
+    const update = () => void updateObservation().catch(() => {});
+    const unsubscribe = subscribeToHealthConnectionChanges(update);
+    update();
 
     const subscription = AppState.addEventListener("change", (nextState) => {
       if (appState.current !== "active" && nextState === "active") {
@@ -48,10 +59,13 @@ export default function TabsLayout() {
     });
 
     return () => {
+      revision++;
+      unsubscribe();
       subscription.remove();
+      setHealthBackgroundSyncEnabled(false);
       stopObserver?.();
     };
-  }, [isGuest]);
+  }, [isGuest, userId]);
 
   // Five tabs: Today / Train / Health / Coach / Profile. Train (the gym tracker) took Activity's
   // slot; Activity's content now lives in the Health tab behind its Metrics / Activity switcher.

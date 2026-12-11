@@ -1,8 +1,8 @@
 // Health tab → Metrics section: lists tracked health metrics with links to their detail screens.
 import { useRouter } from "expo-router";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LoadError } from "../ui/LoadError";
 import { OfflineBanner } from "../ui/OfflineBanner";
@@ -22,6 +22,11 @@ import { DailyActuals, getDailyActuals } from "../../lib/api/daily-actuals";
 import { DailyMetric, getMetricForDate } from "../../lib/api/daily-metrics";
 import { getRecoveryDetail, RecoveryDetail } from "../../lib/api/recovery-detail";
 import { getSleepDetail, SleepDetail } from "../../lib/api/sleep-detail";
+import {
+  isConnected,
+  subscribeToHealthConnectionChanges,
+  subscribeToHealthImports,
+} from "../../lib/health/sync";
 import { brand, data as dataColors, layout, spacing, typography, useTheme } from "../../lib/theme";
 import { usePreferences } from "../../lib/preferences";
 import { toDisplayEnergy, toDisplayTemperature, toPercent, UNIT_LABEL } from "../../lib/units";
@@ -68,7 +73,15 @@ function HealthSkeleton() {
 }
 
 /** The Metrics section of the Health tab. `title` and `switcher` are the tab's shared header. */
-export function HealthMetrics({ title, switcher }: { title: ReactNode; switcher: ReactNode }) {
+export function HealthMetrics({
+  title,
+  switcher,
+  userId,
+}: {
+  title: ReactNode;
+  switcher: ReactNode;
+  userId?: string;
+}) {
   const { colors, textColor, subtleColor, shadows } = useTheme();
   const { energy: energyUnit, temperature: temperatureUnit } = usePreferences();
   const router = useRouter();
@@ -88,8 +101,11 @@ export function HealthMetrics({ title, switcher }: { title: ReactNode; switcher:
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [connected, setConnected] = useState<boolean | null>(null);
+  const revision = useRef(0);
 
   const load = useCallback(async () => {
+    const request = ++revision.current;
     try {
       setError(null);
       const [m, a, r, s, bf, spo, temp, caf, intra] = await Promise.all([
@@ -109,6 +125,7 @@ export function HealthMetrics({ title, switcher }: { title: ReactNode; switcher:
         getCaffeineEntries(today).catch(() => []),
         getActivityIntraday(today).catch(() => ({ hourly: [] })),
       ]);
+      if (request !== revision.current) return;
       setMetric(m);
       setActuals(a);
       setRecovery(r);
@@ -119,14 +136,39 @@ export function HealthMetrics({ title, switcher }: { title: ReactNode; switcher:
       setCaffeine(caf);
       setIntraday(intra.hourly);
     } catch (err) {
-      setError(friendlyMessage(err));
+      if (request === revision.current) setError(friendlyMessage(err));
+    } finally {
+      if (request === revision.current) setLoading(false);
     }
   }, [today]);
 
   useEffect(() => {
     setLoading(true);
-    load().finally(() => setLoading(false));
-  }, [load]);
+    const unsubscribe = subscribeToHealthImports((account) => {
+      if (account === userId) void load();
+    });
+    void load();
+    return unsubscribe;
+  }, [load, userId]);
+
+  useEffect(() => {
+    if (Platform.OS !== "ios" || !userId) return;
+    let connectionCheck = 0;
+    const update = () => {
+      const check = ++connectionCheck;
+      void isConnected(userId)
+        .then((value) => {
+          if (check === connectionCheck) setConnected(value);
+        })
+        .catch(() => {});
+    };
+    const unsubscribe = subscribeToHealthConnectionChanges(update);
+    update();
+    return () => {
+      connectionCheck++;
+      unsubscribe();
+    };
+  }, [userId]);
 
   async function handleRefresh() {
     setRefreshing(true);
@@ -135,6 +177,7 @@ export function HealthMetrics({ title, switcher }: { title: ReactNode; switcher:
   }
 
   const caffeineNow = caffeine.length ? Math.round(totalRemainingAt(caffeine, new Date())) : null;
+  const healthEmptyLabel = connected === false ? "Connect" : "No data yet";
 
   return (
     <ScrollView
@@ -198,6 +241,7 @@ export function HealthMetrics({ title, switcher }: { title: ReactNode; switcher:
           <Card style={[styles.listCard, shadows.card]}>
             <MetricRow
               name="Heart Rate"
+              emptyLabel={healthEmptyLabel}
               display={
                 recovery?.restingHeartRate.value != null
                   ? Math.round(recovery.restingHeartRate.value).toString()
@@ -212,6 +256,7 @@ export function HealthMetrics({ title, switcher }: { title: ReactNode; switcher:
             />
             <MetricRow
               name="HRV"
+              emptyLabel={healthEmptyLabel}
               display={recovery?.hrv.value != null ? Math.round(recovery.hrv.value).toString() : null}
               unit="ms"
               icon="heartPulse"
@@ -222,6 +267,7 @@ export function HealthMetrics({ title, switcher }: { title: ReactNode; switcher:
             />
             <MetricRow
               name="Steps"
+              emptyLabel={healthEmptyLabel}
               display={actuals ? actuals.steps.toLocaleString() : null}
               unit="steps"
               icon="footprints"
@@ -232,6 +278,7 @@ export function HealthMetrics({ title, switcher }: { title: ReactNode; switcher:
             />
             <MetricRow
               name="Calories"
+              emptyLabel={healthEmptyLabel}
               display={actuals ? toDisplayEnergy(actuals.activeCalories, energyUnit).toLocaleString() : null}
               unit={UNIT_LABEL[energyUnit]}
               icon="flame"
@@ -242,6 +289,7 @@ export function HealthMetrics({ title, switcher }: { title: ReactNode; switcher:
             />
             <MetricRow
               name="Blood Oxygen"
+              emptyLabel={healthEmptyLabel}
               display={spo2 ? Math.round(toPercent(spo2.value)).toString() : null}
               unit="%"
               icon="lungs"
@@ -250,6 +298,7 @@ export function HealthMetrics({ title, switcher }: { title: ReactNode; switcher:
             />
             <MetricRow
               name="Body Temp"
+              emptyLabel={healthEmptyLabel}
               display={bodyTemp ? toDisplayTemperature(bodyTemp.value, temperatureUnit).toFixed(1) : null}
               unit={UNIT_LABEL[temperatureUnit]}
               icon="thermometer"
@@ -259,6 +308,7 @@ export function HealthMetrics({ title, switcher }: { title: ReactNode; switcher:
             {/* Kept from the existing app — the handoff's list has no slot for these. */}
             <MetricRow
               name="Body Fat"
+              emptyLabel={healthEmptyLabel}
               display={bodyFat ? toPercent(bodyFat.value).toFixed(1) : null}
               unit="%"
               icon="percent"
@@ -268,6 +318,7 @@ export function HealthMetrics({ title, switcher }: { title: ReactNode; switcher:
             />
             <MetricRow
               name="Caffeine"
+              emptyLabel="No data yet"
               display={caffeineNow !== null ? caffeineNow.toString() : null}
               unit="mg active"
               icon="coffee"

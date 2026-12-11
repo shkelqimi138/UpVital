@@ -2,7 +2,8 @@
 import { Router } from "express";
 import { pool } from "../db";
 import { ACCOUNT_REQUIRED, ACCOUNT_REQUIRED_MESSAGE } from "../lib/guest";
-import { requireAuth } from "../middleware/auth";
+import { isHealthBirthdate, isUnderMinAge, MIN_AGE } from "../lib/min-age";
+import { requireAccount, requireAuth } from "../middleware/auth";
 
 const router = Router();
 
@@ -43,7 +44,7 @@ router.get("/profile", requireAuth, async (req, res) => {
     `select birthdate, timezone, step_goal, sleep_goal_hours::float as sleep_goal_hours,
             active_calorie_goal, notifications_enabled, display_name, avatar_url,
             height_cm, weight_goal_kg::float as weight_goal_kg, weight_goal_target_date, ai_consent,
-            insight_hour
+            insight_hour, health_profile_answers
      from profiles where id = $1`,
     [req.userId],
   );
@@ -62,7 +63,49 @@ router.get("/profile", requireAuth, async (req, res) => {
     weightGoalTargetDate: row?.weight_goal_target_date ?? null,
     aiConsent: row?.ai_consent ?? false,
     insightHour: row?.insight_hour ?? DEFAULT_INSIGHT_HOUR,
+    healthProfileAnswers: row?.health_profile_answers ?? [],
   });
+});
+
+router.patch("/profile/health-choice", requireAccount, async (req, res) => {
+  const { field, profileValue, healthValue, keep } = req.body ?? {};
+  const validHeight = (value: unknown) =>
+    typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_HEIGHT_CM;
+  const now = new Date();
+  const validate = field === "heightCm" ? validHeight : (value: unknown) => isHealthBirthdate(value, now);
+  if (
+    (field !== "heightCm" && field !== "birthdate") ||
+    !validate(healthValue) ||
+    (profileValue !== null && !validate(profileValue)) ||
+    (keep !== "health" && keep !== "profile") ||
+    (profileValue === null && keep !== "health") ||
+    profileValue === healthValue
+  ) {
+    res.status(400).json({ error: "Choose a valid profile or Apple Health value." });
+    return;
+  }
+
+  const column = field === "heightCm" ? "height_cm" : "birthdate";
+  const key = profileValue === null ? null : `${field}:${profileValue}:${healthValue}`;
+  if (profileValue === null) {
+    await pool.query("insert into profiles (id) values ($1) on conflict do nothing", [req.userId]);
+  }
+  // Check the value shown to the person and save the answer in the same update. A profile edit
+  // or a choice from another device must not be overwritten by an older question.
+  const result = await pool.query(
+    `update profiles
+     set ${column} = $3, updated_at = now(),
+         health_profile_answers = case when $4::text is null then health_profile_answers
+                                       else array_append(health_profile_answers, $4) end
+     where id = $1 and ${column} is not distinct from $2
+       and ($4::text is null or not ($4 = any(health_profile_answers)))`,
+    [req.userId, profileValue, keep === "health" ? healthValue : profileValue, key],
+  );
+  if (!result.rowCount) {
+    res.status(409).json({ error: "Your profile changed. Review the latest values." });
+    return;
+  }
+  res.sendStatus(204);
 });
 
 router.patch("/profile", requireAuth, async (req, res) => {
@@ -116,6 +159,16 @@ router.patch("/profile", requireAuth, async (req, res) => {
   }
   if (hasBirthdate && body.birthdate !== null && !/^\d{4}-\d{2}-\d{2}$/.test(body.birthdate)) {
     res.status(400).json({ error: "birthdate must be 'YYYY-MM-DD' or null" });
+    return;
+  }
+  // Checked against today in UTC+14, the earliest calendar date anywhere, so nobody is refused on
+  // their 16th birthday because of time zones.
+  if (
+    hasBirthdate &&
+    body.birthdate !== null &&
+    isUnderMinAge(body.birthdate, new Date(Date.now() + 14 * 3_600_000).toISOString().slice(0, 10))
+  ) {
+    res.status(400).json({ error: `UpVital is for people aged ${MIN_AGE} and over.` });
     return;
   }
   if (hasTimezone && !isValidTimezone(body.timezone)) {

@@ -156,7 +156,7 @@ export default function StressDetailScreen() {
 
       <Text style={{ color: subtleColor, fontSize: 13, lineHeight: 19 }}>
         Stress reflects how much physiologic load your nervous system and cardiovascular system are carrying —
-        for Upvital's score, higher is calmer (better).
+        for UpVital's score, higher is calmer (better).
       </Text>
     </BottomSheetScreen>
   );

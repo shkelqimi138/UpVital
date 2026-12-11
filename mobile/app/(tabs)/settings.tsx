@@ -3,8 +3,18 @@
 import { Canvas, LinearGradient, Rect, vec } from "@shopify/react-native-skia";
 import { openURL } from "expo-linking";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import {
+  Alert,
+  AppState,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BackupCard } from "../../components/auth/BackupCard";
 import { GuestMergeCard } from "../../components/auth/GuestMergeCard";
@@ -19,7 +29,7 @@ import { unitSystemLabel } from "../../lib/preferences-core";
 import { avatarInitials, getProfile, updateProfile } from "../../lib/api/profile";
 import { formatHour } from "../../lib/format-time";
 import { confirmAiConsent } from "../../lib/ai-consent";
-import { unregisterPushToken } from "../../lib/push";
+import { notificationStatus, registerForPushNotifications, unregisterPushToken } from "../../lib/push";
 import { useAuth } from "../../lib/auth/auth-context";
 import { supabase } from "../../lib/auth/supabase";
 import { brand, data as dataColors, layout, radius, spacing, typography, useTheme } from "../../lib/theme";
@@ -44,6 +54,32 @@ export default function ProfileScreen() {
   const [displayName, setDisplayName] = useState("");
   const [healthConnected, setHealthConnected] = useState<boolean | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  // iOS permission for this phone. The switch shows the account's setting (it covers every phone);
+  // when iOS blocks notifications here, the row says so and leads to iOS Settings.
+  const [pushStatus, setPushStatus] = useState<"granted" | "denied" | "undetermined" | null>(null);
+
+  // Coming back from iOS Settings doesn't refocus the tab: check again on every return (the
+  // phone itself is registered for pushes on return by lib/auth/auth-context.tsx).
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active" || isGuest) return;
+      notificationStatus()
+        .then(setPushStatus)
+        .catch(() => {});
+    });
+    return () => subscription.remove();
+  }, [isGuest]);
+
+  function explainBlockedNotifications() {
+    Alert.alert(
+      "Notifications are off",
+      "Allow notifications for UpVital in iOS Settings to get the daily insight on this iPhone.",
+      [
+        { text: "Not now", style: "cancel" },
+        { text: "Open Settings", onPress: () => void Linking.openSettings() },
+      ],
+    );
+  }
   const [aiConsent, setAiConsent] = useState(false);
   const [insightHour, setInsightHour] = useState<number | null>(null);
   const [premiumWidth, setPremiumWidth] = useState(0);
@@ -52,6 +88,9 @@ export default function ProfileScreen() {
   useFocusEffect(
     useCallback(() => {
       if (!isGuest) isConnected().then(setHealthConnected);
+      notificationStatus()
+        .then(setPushStatus)
+        .catch(() => {});
       getProfile()
         .then((profile) => {
           setDisplayName(profile.displayName ?? "");
@@ -64,6 +103,13 @@ export default function ProfileScreen() {
   );
 
   async function handleToggleNotifications(next: boolean) {
+    if (next && pushStatus !== "granted") {
+      // The setting covers every phone, so it's saved either way; this phone also needs iOS
+      // permission (once denied, iOS won't ask again: point to Settings).
+      const allowed = await registerForPushNotifications().catch(() => false);
+      setPushStatus(await notificationStatus().catch(() => (allowed ? "granted" : "denied")));
+      if (!allowed) explainBlockedNotifications();
+    }
     setNotificationsEnabled(next); // optimistic
     try {
       await updateProfile({ notificationsEnabled: next });
@@ -213,6 +259,7 @@ export default function ProfileScreen() {
             />
             <SettingsRow
               title="Daily insight notifications"
+              subtitle={notificationsEnabled && pushStatus === "denied" ? "Off in iOS Settings" : undefined}
               icon="bell"
               iconColor="#FFFFFF"
               iconBackground={dataColors.calories}

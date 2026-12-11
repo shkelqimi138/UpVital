@@ -1,3 +1,4 @@
+-- UpVital's Postgres schema, used for local setup and database migrations.
 create extension if not exists pgcrypto;
 
 -- Users and sessions are managed by Supabase Auth (auth.users) — no custom
@@ -30,6 +31,8 @@ alter table profiles add column if not exists avatar_url text;
 -- All nullable — null means "not set". Weight itself is NOT stored here; it's the time-series in
 -- raw_health_samples (the Profile shows the latest logged value read-only).
 alter table profiles add column if not exists height_cm integer;
+-- Remember which profile/Apple Health value pairs the account has reviewed.
+alter table profiles add column if not exists health_profile_answers text[] not null default '{}';
 alter table profiles add column if not exists weight_goal_kg numeric;
 alter table profiles add column if not exists weight_goal_target_date date;
 -- AI insights & Coach consent (GDPR Art. 9 explicit consent; App Store guideline 5.1.2(i) for
@@ -83,6 +86,8 @@ create table if not exists raw_health_samples (
 );
 
 create index if not exists raw_health_samples_user_type_idx on raw_health_samples(user_id, sample_type, start_date);
+-- Keep a dismissed weigh-in's source UUID so sync cannot re-create it.
+alter table raw_health_samples add column if not exists weight_hidden boolean not null default false;
 
 create table if not exists workouts (
   id uuid primary key default gen_random_uuid(),

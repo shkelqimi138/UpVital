@@ -162,7 +162,11 @@ export default function SignupScreen() {
     } catch (err: any) {
       // The user tapping Cancel isn't an error worth showing.
       if (err instanceof PendingGuestLoginError) {
-        setError(await confirmDiscardWaitingWorkouts(err));
+        // Apple needs a fresh approval, so the sign-in can't carry on by itself.
+        setError(
+          (await confirmDiscardWaitingWorkouts(err)) ??
+            "The waiting workouts were removed. Tap Sign in with Apple again.",
+        );
       } else if (err?.code !== "ERR_REQUEST_CANCELED") {
         setError(authErrorMessage(err));
       }

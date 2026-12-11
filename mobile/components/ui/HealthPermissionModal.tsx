@@ -36,16 +36,17 @@ const HISTORY_OPTIONS: { value: HistoryChoice; label: string }[] = [
 
 // What Upvital reads and why — the "pre-permission" explanation shown BEFORE iOS's own
 // HealthKit sheet, so the native prompt isn't the first time the user hears what we want or
-// why. Presentation only: the caller (Profile → Apple Health) owns the connect call and its
+// why. Presentation only: the Health tab owns the connect call and its
 // busy/error state, so the same flow updates the connected UI in place.
 const READS: { icon: IconName; title: string; detail: string }[] = [
   { icon: "moon", title: "Sleep, heart rate & HRV", detail: "power your Recovery, Sleep and Stress scores." },
   { icon: "footprints", title: "Steps, workouts & energy", detail: "track your activity and daily strain." },
   { icon: "percent", title: "Weight & body composition", detail: "estimate body fat and biological age." },
+  { icon: "heart", title: "Height & date of birth", detail: "help fill in your UpVital profile." },
 ];
 
 const REASSURANCE: { icon: IconName; text: string }[] = [
-  { icon: "leaf", text: "Read-only — Upvital never writes anything back to Apple Health." },
+  { icon: "leaf", text: "Read-only — UpVital never writes anything back to Apple Health." },
   { icon: "battery", text: "Private — encrypted, never sold, never used for ads." },
   { icon: "settings", text: "You're in control — disconnect anytime in Profile." },
 ];
@@ -87,7 +88,7 @@ export function HealthPermissionModal({
           </View>
           <Text style={[styles.title, { color: colors.textPrimary }]}>Connect Apple Health</Text>
           <Text style={[typography.bodyLarge, styles.subtitle, { color: colors.textSecondary }]}>
-            Upvital turns your health data into a daily score. Here's exactly what it reads and why.
+            UpVital turns your health data into a daily score. Here's exactly what it reads and why.
           </Text>
 
           <View style={styles.group}>

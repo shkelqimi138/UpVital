@@ -2,7 +2,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AppState } from "react-native";
 import { apiSend, ApiError } from "../api/client";
-import { getProfile, updateProfile } from "../api/profile";
 import { supabase } from "../auth/supabase";
 import { refreshWidgetNow } from "../widget";
 import { healthAdapter } from "./index";
@@ -66,13 +65,14 @@ function parseAnchors(raw: string | null): SyncAnchors {
 
 async function currentUserId(): Promise<string | null> {
   const { data } = await supabase.auth.getSession();
-  return data.session?.user.id ?? null;
+  const user = data.session?.user;
+  return user && !user.is_anonymous ? user.id : null;
 }
 
-async function authedFetch(path: string, body: unknown) {
+async function authedFetch(userId: string, path: string, body: unknown) {
   // A backfill batch is thousands of samples; on a weak connection the upload itself can
   // outlast the default 20s cap, so this path gets a much longer one.
-  await apiSend("POST", path, body, { timeoutMs: 120_000 });
+  await apiSend("POST", path, body, { userId, timeoutMs: 120_000 });
 }
 
 // The first sync can import up to ~2 years of history, which for active users is tens of
@@ -80,10 +80,29 @@ async function authedFetch(path: string, body: unknown) {
 // request (returns HTTP 413). Upload in batches so every request stays small.
 const UPLOAD_CHUNK = 5000;
 
+const weightImportListeners = new Set<(userId: string) => void>();
+const healthImportListeners = new Set<(userId: string) => void>();
+const connectionListeners = new Set<() => void>();
+
+export function subscribeToWeightImports(listener: (userId: string) => void): () => void {
+  weightImportListeners.add(listener);
+  return () => weightImportListeners.delete(listener);
+}
+
+export function subscribeToHealthImports(listener: (userId: string) => void): () => void {
+  healthImportListeners.add(listener);
+  return () => healthImportListeners.delete(listener);
+}
+
+export function subscribeToHealthConnectionChanges(listener: () => void): () => void {
+  connectionListeners.add(listener);
+  return () => connectionListeners.delete(listener);
+}
+
 // When `recompute` is false the backend only inserts and skips per-request score
 // recomputation. The background backfill uses this so it doesn't fire ~35 recompute
 // passes; it recomputes the whole backfilled span once at the end instead.
-async function pushSamples(samples: CommonHealthSample[], opts?: { recompute?: boolean }) {
+async function pushSamples(uid: string, samples: CommonHealthSample[], opts?: { recompute?: boolean }) {
   // Sort by date before batching. The backend recomputes scores for each batch's
   // date range, so contiguous time-ordered batches keep that work ~linear; the raw
   // array is grouped by sample type (each spanning the full window), which would
@@ -94,27 +113,41 @@ async function pushSamples(samples: CommonHealthSample[], opts?: { recompute?: b
   );
   const recompute = opts?.recompute;
   for (let i = 0; i < sorted.length; i += UPLOAD_CHUNK) {
-    await authedFetch("/health-samples/bulk", {
-      samples: sorted.slice(i, i + UPLOAD_CHUNK),
+    const chunk = sorted.slice(i, i + UPLOAD_CHUNK);
+    await authedFetch(uid, "/health-samples/bulk", {
+      samples: chunk,
       ...(recompute === false ? { recompute: false } : {}),
     });
   }
+  if (samples.some((sample) => sample.sampleType === "weight")) {
+    weightImportListeners.forEach((listener) => listener(uid));
+  }
 }
 
-async function pushWorkouts(workouts: CommonWorkout[], opts?: { recompute?: boolean }) {
+async function pushWorkouts(uid: string, workouts: CommonWorkout[], opts?: { recompute?: boolean }) {
   const recompute = opts?.recompute;
   for (let i = 0; i < workouts.length; i += UPLOAD_CHUNK) {
-    await authedFetch("/workouts/bulk", {
+    await authedFetch(uid, "/workouts/bulk", {
       workouts: workouts.slice(i, i + UPLOAD_CHUNK),
       ...(recompute === false ? { recompute: false } : {}),
     });
   }
 }
 
-export async function isConnected(): Promise<boolean> {
-  const uid = await currentUserId();
-  if (!uid) return false;
-  return (await AsyncStorage.getItem(CONNECTED_PREFIX + uid)) === "true";
+/** Gets a session only if its account still owns this device's Health connection. */
+export async function getConnectedHealthSession(userId?: string) {
+  const generation = resetGeneration;
+  const uid = userId ?? (await currentUserId());
+  if (!uid || (await AsyncStorage.getItem(CONNECTED_PREFIX + uid)) !== "true") return null;
+  const { data } = await supabase.auth.getSession();
+  const session = data.session;
+  return generation === resetGeneration && session?.user.id === uid && !session.user.is_anonymous
+    ? session
+    : null;
+}
+
+export async function isConnected(userId?: string): Promise<boolean> {
+  return (await getConnectedHealthSession(userId)) !== null;
 }
 
 export async function getLastSyncedAt(): Promise<Date | null> {
@@ -174,31 +207,37 @@ async function retryWhenInterrupted(work: () => Promise<void>): Promise<void> {
  *  position was reset meanwhile (the caller then runs again from the reset state). */
 async function pullAndPush(uid: string, lastSynced: Date | null, generation: number): Promise<boolean> {
   let anchors: SyncAnchors | null = null;
+  let samples: CommonHealthSample[];
+  let workouts: CommonWorkout[];
   if (healthAdapter.fetchChanges) {
     // Only what's new in Apple Health since the last sync, whatever date it carries: Fitbit, for
     // one, writes last night's sleep hours after waking, and a "since the last sync" date filter
     // skipped it for good. The first anchored sync (after connecting, or after updating the app)
     // reads the whole window, and the server skips what it already has.
     const saved = parseAnchors(await AsyncStorage.getItem(ANCHORS_PREFIX + uid));
-    const changes = await healthAdapter.fetchChanges(saved, syncWindowStart(lastSynced, new Date()));
-    await pushSamples(changes.samples);
-    await pushWorkouts(changes.workouts);
-    anchors = changes.anchors;
+    ({ samples, workouts, anchors } = await healthAdapter.fetchChanges(
+      saved,
+      syncWindowStart(lastSynced, new Date()),
+    ));
   } else {
     const since = lastSynced ?? new Date(Date.now() - RECENT_WINDOW_DAYS * DAY_MS);
-    const [samples, workouts] = await Promise.all([
+    [samples, workouts] = await Promise.all([
       healthAdapter.fetchSamples(since),
       healthAdapter.fetchWorkouts(since),
     ]);
-    await pushSamples(samples);
-    await pushWorkouts(workouts);
   }
+  await pushSamples(uid, samples);
+  await pushWorkouts(uid, workouts);
   if (generation !== resetGeneration) return false;
   // Saved only after the upload, so anything that didn't make it is fetched again next time. One
   // write, issued right after the check, so a reset can't land between the two values.
   const position: [string, string][] = [[LAST_SYNCED_PREFIX + uid, new Date().toISOString()]];
   if (anchors) position.push([ANCHORS_PREFIX + uid, JSON.stringify(anchors)]);
   await AsyncStorage.multiSet(position);
+  if (generation !== resetGeneration) return false;
+  if (!lastSynced || samples.length || workouts.length) {
+    healthImportListeners.forEach((listener) => listener(uid));
+  }
   return true;
 }
 
@@ -206,12 +245,15 @@ async function pullAndPush(uid: string, lastSynced: Date | null, generation: num
 // concurrent connect within one app session. The persisted CONNECTED flag guards across launches.
 let connectInProgress = false;
 
-export async function connectAppleHealth(history: HistoryChoice): Promise<void> {
+export async function connectAppleHealth(uid: string, history: HistoryChoice): Promise<void> {
   if (connectInProgress) return;
   connectInProgress = true;
   try {
+    if ((await currentUserId()) !== uid) throw new ApiError("auth", "Please log in again.");
     await healthAdapter.requestPermissions();
-    const uid = await currentUserId();
+    if ((await currentUserId()) !== uid) throw new ApiError("auth", "Please log in again.");
+    // Connections from earlier versions can grant access to height without importing again.
+    if (await isConnected(uid)) return;
     const recentSince = new Date(Date.now() - RECENT_WINDOW_DAYS * DAY_MS);
 
     // 1. Persist "connected" + the backfill marker BEFORE the first import runs. If that import
@@ -219,15 +261,13 @@ export async function connectAppleHealth(history: HistoryChoice): Promise<void> 
     //    and what history is outstanding, so the ordinary foreground sync resumes it — instead of
     //    dropping back to a bare "Connect" button and a fresh full re-import on the next tap,
     //    which is what used to pile up requests and trip the rate limiter.
-    if (uid) {
-      await AsyncStorage.setItem(CONNECTED_PREFIX + uid, "true");
-      const from = new Date(Date.now() - HISTORY_DAYS[history] * DAY_MS).toISOString();
-      await AsyncStorage.setItem(
-        BACKFILL_PREFIX + uid,
-        JSON.stringify({ from, until: recentSince.toISOString() }),
-      );
-      await AsyncStorage.setItem(HISTORY_PREFIX + uid, JSON.stringify({ choice: history, from }));
-    }
+    const from = new Date(Date.now() - HISTORY_DAYS[history] * DAY_MS).toISOString();
+    await AsyncStorage.multiSet([
+      [CONNECTED_PREFIX + uid, "true"],
+      [BACKFILL_PREFIX + uid, JSON.stringify({ from, until: recentSince.toISOString() })],
+      [HISTORY_PREFIX + uid, JSON.stringify({ choice: history, from })],
+    ]);
+    connectionListeners.forEach((listener) => listener());
 
     // 2. Start the import without waiting for it, so the connect sheet closes as soon as iOS
     //    access is granted (uploading 30 days can take a minute). syncNow() pulls the last 30 days
@@ -235,11 +275,6 @@ export async function connectAppleHealth(history: HistoryChoice): Promise<void> 
     //    the backfill; Profile → Apple Health follows its progress. It retries by itself after an
     //    interruption, and the next sync picks up anything still outstanding.
     void syncNow().catch(() => {});
-    void prefillBirthdateFromHealth();
-
-    // Ask iOS to wake us on new data from here on, so future syncs are near-instant instead of
-    // waiting for the periodic background task. Best-effort — never blocks connect.
-    void enableHealthBackgroundDelivery();
   } finally {
     connectInProgress = false;
   }
@@ -286,6 +321,7 @@ async function importMarkedHistory(uid: string, generation: number): Promise<boo
   const marker = JSON.parse(raw) as { from: string; until: string };
   const fromDate = new Date(marker.from);
   let untilDate = new Date(marker.until);
+  let uploadedData = false;
 
   while (untilDate > fromDate) {
     const windowStart = new Date(
@@ -299,9 +335,10 @@ async function importMarkedHistory(uid: string, generation: number): Promise<boo
         healthAdapter.fetchWorkouts(windowStart, windowEnd),
       ]);
       // Re-sending a chunk after an interruption is safe: the server skips rows it already has.
-      await pushSamples(samples, { recompute: false });
-      await pushWorkouts(workouts, { recompute: false });
-      await recomputeRange(windowStart.toISOString().slice(0, 10), windowEnd.toISOString().slice(0, 10));
+      await pushSamples(uid, samples, { recompute: false });
+      await pushWorkouts(uid, workouts, { recompute: false });
+      await recomputeRange(uid, windowStart.toISOString().slice(0, 10), windowEnd.toISOString().slice(0, 10));
+      uploadedData ||= samples.length > 0 || workouts.length > 0;
     });
     if (generation !== resetGeneration) return false;
 
@@ -317,6 +354,9 @@ async function importMarkedHistory(uid: string, generation: number): Promise<boo
   }
 
   await AsyncStorage.removeItem(BACKFILL_PREFIX + uid);
+  if (uploadedData && generation === resetGeneration) {
+    healthImportListeners.forEach((listener) => listener(uid));
+  }
   return true;
 }
 
@@ -385,29 +425,16 @@ export async function reimportAfterWipe(): Promise<void> {
 const RECOMPUTE_CHUNK_DAYS = 90;
 
 /** Recompute daily scores over [fromDate, toDate] in <=90-day windows (dates as YYYY-MM-DD). */
-async function recomputeRange(fromDate: string, toDate: string): Promise<void> {
+async function recomputeRange(uid: string, fromDate: string, toDate: string): Promise<void> {
   let start = new Date(fromDate + "T00:00:00.000Z");
   const end = new Date(toDate + "T00:00:00.000Z");
   while (start <= end) {
     const chunkEnd = new Date(Math.min(start.getTime() + (RECOMPUTE_CHUNK_DAYS - 1) * DAY_MS, end.getTime()));
-    await authedFetch("/recompute", {
+    await authedFetch(uid, "/recompute", {
       from: start.toISOString().slice(0, 10),
       to: chunkEnd.toISOString().slice(0, 10),
     });
     start = new Date(chunkEnd.getTime() + DAY_MS);
-  }
-}
-
-/** If Apple Health exposes a date of birth and the user hasn't set one, save it to the
- *  profile (it drives the biological-age estimate). Best-effort — never blocks connect. */
-async function prefillBirthdateFromHealth(): Promise<void> {
-  try {
-    const dob = await healthAdapter.fetchDateOfBirth?.();
-    if (!dob) return;
-    const profile = await getProfile();
-    if (!profile.birthdate) await updateProfile({ birthdate: dob });
-  } catch {
-    // ignore — birthdate stays manually editable in Profile
   }
 }
 
@@ -452,8 +479,6 @@ async function syncOnce(): Promise<void> {
   void runBackfill().catch(() => {});
 }
 
-let bgDeliveryConfigured = false;
-
 /** Fully reset the Health connection for the current user: clears the "connected" flag, the
  *  last-sync cursor and anchors, and any pending backfill marker. After this the Profile screen shows the
  *  "Connect Apple Health" button again, so a user stuck in a "connected but never synced" state
@@ -470,36 +495,25 @@ export async function disconnectAppleHealth(): Promise<void> {
     BACKFILL_PREFIX + uid,
     HISTORY_PREFIX + uid,
   ]);
-  bgDeliveryConfigured = false;
-}
-
-/** Ask HealthKit to wake the app on new data so syncs run near-instantly instead of only on the
- *  periodic background task. Safe to call repeatedly; best-effort; no-ops when Health isn't
- *  connected yet or the adapter doesn't support it (non-iOS). */
-export async function enableHealthBackgroundDelivery(): Promise<void> {
-  if (bgDeliveryConfigured) return;
-  if (!(await isConnected())) return;
-  try {
-    await healthAdapter.enableBackgroundDelivery?.();
-    bgDeliveryConfigured = true;
-  } catch {
-    // Best-effort — the periodic background task still keeps data flowing.
-  }
+  connectionListeners.forEach((listener) => listener());
 }
 
 /** Start a foreground observer that syncs shortly after HealthKit reports new data while the app
  *  is open, debounced so a burst of samples across types collapses into one sync. Returns an
  *  unsubscribe. Call only when Health is connected — observing un-authorized types is unsafe. */
 export function startHealthChangeObserver(): () => void {
+  let active = true;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const unsubscribe = healthAdapter.subscribeToChanges?.(() => {
+    if (!active) return; // A native callback may already have been queued before unsubscribe.
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
       timer = null;
-      void syncNow();
+      void syncNow().catch(() => {});
     }, 4000);
   });
   return () => {
+    active = false;
     if (timer) clearTimeout(timer);
     unsubscribe?.();
   };
