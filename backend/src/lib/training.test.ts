@@ -239,6 +239,31 @@ describe("parseSessionInput", () => {
   });
 });
 
+describe("parseSessionInput with an Apple Health workout (Phase 6)", () => {
+  const W = "33333333-3333-4333-8333-333333333333";
+  it("keeps the workout id and ignores the client's start and length", () => {
+    const r = parseSessionInput(
+      strengthBody({ healthWorkoutId: W.toUpperCase(), startedAt: "not a date", durationSeconds: 3120.4 }),
+      NOW,
+    );
+    assert.ok(r.ok);
+    assert.equal(r.value.healthWorkoutId, W);
+    assert.equal(r.value.durationSeconds, null);
+    assert.equal(r.value.startedAt, NOW.toISOString());
+    const over = parseSessionInput(strengthBody({ healthWorkoutId: W, durationSeconds: 90000 }), NOW);
+    assert.ok(over.ok);
+  });
+  it("lets a timed Health session leave the length to the server", () => {
+    const r = parseSessionInput({ kind: "timed", name: "Boxing", exercises: [], healthWorkoutId: W }, NOW);
+    assert.ok(r.ok);
+    assert.equal(r.value.durationSeconds, null);
+  });
+  it("rejects a bad workout id, and without one timed still needs a length", () => {
+    assert.equal(parseSessionInput(strengthBody({ healthWorkoutId: "w1" }), NOW).ok, false);
+    assert.equal(parseSessionInput({ kind: "timed", name: "Boxing", exercises: [] }, NOW).ok, false);
+  });
+});
+
 describe("parseTemplateInput", () => {
   it("accepts a strength template and normalizes weekdays", () => {
     const r = parseTemplateInput({

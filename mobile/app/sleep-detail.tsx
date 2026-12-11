@@ -9,6 +9,8 @@ import { StatusPill } from "../components/ui/StatusPill";
 import { getSleepDetail, SleepStage } from "../lib/api/sleep-detail";
 import { useTheme } from "../lib/theme";
 import { useAsyncData } from "../lib/hooks/use-async-data";
+import { formatClockTime } from "../lib/format-time";
+import { usePreferences } from "../lib/preferences";
 
 function toDateString(d: Date): string {
   return d.toISOString().slice(0, 10);
@@ -23,7 +25,7 @@ function formatDuration(minutes: number): string {
 
 function formatTime(iso: string | null): string {
   if (!iso) return "–";
-  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return formatClockTime(new Date(iso));
 }
 
 function StageRow({ label, color, stage }: { label: string; color: string; stage: SleepStage }) {
@@ -58,6 +60,7 @@ function StageRow({ label, color, stage }: { label: string; color: string; stage
 
 export default function SleepDetailScreen() {
   const { colors, textColor, subtleColor } = useTheme();
+  usePreferences(); // re-render when the 12/24-hour setting changes
   const today = useMemo(() => toDateString(new Date()), []);
   const { data: sleep, loading, failed, reload } = useAsyncData(() => getSleepDetail(today), [today]);
 

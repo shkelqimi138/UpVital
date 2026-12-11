@@ -64,6 +64,7 @@ const session: Session = {
   notes: "Felt strong",
   source: "live",
   healthWorkoutId: null,
+  health: null,
   exercises: [
     {
       exerciseId: "e1",

@@ -1,7 +1,7 @@
 // Client API wrapper for workout templates ("Monday Session"), the user's own and the built-in
 // starters. Weights are kg on the wire; screens convert with lib/units.
 import { ApiError, apiGet, apiSend } from "./client";
-import type { SessionDraft } from "./training-sessions";
+import type { SaveResult, SessionDraft } from "./training-sessions";
 
 export type SessionKind = "strength" | "timed";
 
@@ -48,6 +48,15 @@ export async function getTemplates(
     "/templates",
     options.fresh ? { cache: false } : {},
   );
+}
+
+/** Logs a template with the last weights, using the Health workout's timing when linked. */
+export async function logTemplate(
+  templateId: string,
+  options: { clientId?: string; startedAt?: string; durationSeconds?: number; healthWorkoutId?: string } = {},
+  userId?: string,
+): Promise<SaveResult> {
+  return apiSend<SaveResult>("POST", `/templates/${templateId}/log`, options, { userId });
 }
 
 // A create or copy that times out (or drops, or gets a 5xx) may still have been saved. These let a

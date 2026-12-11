@@ -7,10 +7,12 @@ import { SettingsGroup, SettingsRow } from "../../components/ui/SettingsGroup";
 import { friendlyMessage } from "../../lib/api/client";
 import { getProfile, updateProfile } from "../../lib/api/profile";
 import { formatHour } from "../../lib/format-time";
+import { usePreferences } from "../../lib/preferences";
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 
 export default function InsightTimeScreen() {
+  usePreferences(); // re-render when the 12/24-hour setting changes
   const [selected, setSelected] = useState<number | null>(null);
   const [aiOn, setAiOn] = useState(true);
   // One save at a time: overlapping saves could finish out of order and leave the server on a

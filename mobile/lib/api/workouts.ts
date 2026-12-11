@@ -1,5 +1,5 @@
-// Client API wrapper for fetching the user's workouts
-import { apiGet } from "./client";
+// Client API wrapper for fetching Health workouts and dismissing their Today suggestions.
+import { apiGet, apiSend } from "./client";
 
 export type Workout = {
   id: string;
@@ -16,4 +16,8 @@ export type Workout = {
 export async function getWorkouts(date?: string): Promise<Workout[]> {
   const body = await apiGet<{ workouts: Workout[] }>(date ? `/workouts?date=${date}` : "/workouts");
   return body.workouts;
+}
+
+export async function dismissHealthWorkout(id: string, userId?: string): Promise<void> {
+  await apiSend("POST", `/workouts/${id}/dismiss`, undefined, { userId });
 }

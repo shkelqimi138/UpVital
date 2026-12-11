@@ -6,10 +6,13 @@ import { FormCard, FormMessage, PrimaryButton, ProfilePage } from "../../compone
 import { useAnnouncedState, useScreenActiveRef } from "../../lib/hooks/announce";
 import { friendlyMessage } from "../../lib/api/client";
 import { type CaffeineEntry, getCaffeineEntries, logCaffeine } from "../../lib/api/caffeine";
+import { formatDateTime } from "../../lib/format-time";
+import { usePreferences } from "../../lib/preferences";
 import { radius, spacing, typography, useTheme } from "../../lib/theme";
 
 export default function CaffeineLogScreen() {
   const { colors, textColor } = useTheme();
+  usePreferences(); // re-render when the 12/24-hour setting changes
   const router = useRouter();
   // Form messages are spoken to VoiceOver while this screen is on display.
   const screenActive = useScreenActiveRef();
@@ -67,7 +70,7 @@ export default function CaffeineLogScreen() {
         <FormCard title="Recent">
           {caffeineEntries.slice(0, 5).map((entry, i) => (
             <Text key={i} style={[typography.body, { color: colors.textSecondary }]}>
-              {new Date(entry.date).toLocaleString()} — {entry.value} {entry.unit}
+              {formatDateTime(new Date(entry.date))} — {entry.value} {entry.unit}
             </Text>
           ))}
         </FormCard>

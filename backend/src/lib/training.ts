@@ -29,6 +29,9 @@ export interface SessionInput {
   /** Optional id the app generates per logging attempt. Saving the same clientId twice returns the
    *  first session instead of creating a duplicate (double tap, retry after a timeout). */
   clientId: string | null;
+  /** Phase 6: the Apple Health workout this session logs. The server then takes the start time and
+   *  length from that workout and links it (new sessions only; an edit never changes the link). */
+  healthWorkoutId: string | null;
   exercises: SessionExerciseInput[];
 }
 
@@ -185,7 +188,20 @@ export function parseSessionInput(body: unknown, now: Date = new Date()): Parsed
     templateId = body.templateId.toLowerCase();
   }
 
-  const startedAt = body.startedAt === undefined ? now.toISOString() : parseTimestamp(body.startedAt, now);
+  let healthWorkoutId: string | null = null;
+  if (body.healthWorkoutId !== undefined && body.healthWorkoutId !== null) {
+    if (!isUuid(body.healthWorkoutId)) return fail("healthWorkoutId must be a workout id or null.");
+    healthWorkoutId = body.healthWorkoutId.toLowerCase();
+  }
+
+  // With a Health workout the server takes the start and length from Health (saveSession), so the
+  // client's values are ignored here rather than validated: an echoed 3120.4 must not be a 400.
+  const startedAt =
+    healthWorkoutId !== null
+      ? now.toISOString()
+      : body.startedAt === undefined
+        ? now.toISOString()
+        : parseTimestamp(body.startedAt, now);
   if (!startedAt) return fail("startedAt must be an ISO date-time, not in the future.");
 
   let clientId: string | null = null;
@@ -203,7 +219,7 @@ export function parseSessionInput(body: unknown, now: Date = new Date()): Parsed
   }
 
   let durationSeconds: number | null = null;
-  if (body.durationSeconds !== undefined && body.durationSeconds !== null) {
+  if (healthWorkoutId === null && body.durationSeconds !== undefined && body.durationSeconds !== null) {
     if (!isIntIn(body.durationSeconds, 0, LIMITS.maxDurationSeconds)) {
       return fail(`durationSeconds must be a whole number 0–${LIMITS.maxDurationSeconds}.`);
     }
@@ -211,7 +227,8 @@ export function parseSessionInput(body: unknown, now: Date = new Date()): Parsed
   }
 
   if (kind === "timed") {
-    if (durationSeconds === null || durationSeconds < 1) {
+    // With a Health workout the length comes from Health (saveSession checks it's there).
+    if (healthWorkoutId === null && (durationSeconds === null || durationSeconds < 1)) {
       return fail("A timed session needs durationSeconds (at least 1).");
     }
     if (Array.isArray(body.exercises) && body.exercises.length > 0) {
@@ -229,6 +246,7 @@ export function parseSessionInput(body: unknown, now: Date = new Date()): Parsed
         notes,
         source,
         clientId,
+        healthWorkoutId,
         exercises: [],
       },
     };
@@ -265,6 +283,7 @@ export function parseSessionInput(body: unknown, now: Date = new Date()): Parsed
       notes,
       source,
       clientId,
+      healthWorkoutId,
       exercises,
     },
   };
