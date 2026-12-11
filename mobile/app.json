@@ -39,7 +39,8 @@
           "NSHealthUpdateUsageDescription": "UpVital doesn't write any data to Apple Health."
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-localization"
     ]
   }
 }

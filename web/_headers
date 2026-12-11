@@ -1,12 +1,15 @@
 # Security headers for every page (Cloudflare Pages reads this file from the upload root).
-# CSP: the pages use inline <script>/<style>, self-hosted fonts, the API for the contact form and
-# Cloudflare Turnstile (contact-form CAPTCHA); Cloudflare Web Analytics is allowed in case it's on.
+# CSP: scripts are files in js/, plus two inline scripts that clear auth tokens from the address
+# (index.html confirm panel, confirmed.html) allowed by sha256 hash, so no 'unsafe-inline' for scripts.
+# Editing either inline script changes its hash: recompute it and update the list below.
+# Also: inline styles, self-hosted fonts, the API for the contact form and Cloudflare Turnstile (contact-form
+# CAPTCHA); Cloudflare Web Analytics is allowed in case it's on.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.upvital.app https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-N2F3JsklUFiac8+qF+bg350N0ZVLEREqBxeDG0/uiZ8=' 'sha256-Y/N15xXODqdlWfZXjV7oTFrnrLMsrQspLYvYLY70ATY=' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.upvital.app https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
-  Referrer-Policy: strict-origin-when-cross-origin
+  Referrer-Policy: strict-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
 
 # Universal links: Apple reads this file as JSON.

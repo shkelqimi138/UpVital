@@ -105,6 +105,10 @@ create table if not exists workouts (
   created_at timestamptz not null default now(),
   unique (user_id, data_source, source_uuid)
 );
+-- Phase 6: the user tapped Dismiss on Today's "Log this workout?" card for this Health workout.
+alter table workouts add column if not exists session_prompt_dismissed_at timestamptz;
+-- Phase 6: Today reads a user's last few days of workouts.
+create index if not exists workouts_user_start_idx on workouts(user_id, start_date desc);
 
 create index if not exists workouts_user_id_idx on workouts(user_id, start_date);
 
@@ -118,22 +122,24 @@ create table if not exists daily_insights (
 );
 
 -- ---------------------------------------------------------------------------
--- Row Level Security (2026-08-04 security hardening)
+-- Row Level Security (2026-08-04 security hardening; policies removed 2026-12-11)
 --
 -- Each table is reached two ways:
 --   1. The Express backend, connecting via DATABASE_URL as the table-OWNER
 --      `postgres` role. Owners are exempt from RLS unless FORCE ROW LEVEL
 --      SECURITY is set — we deliberately do NOT set it, so the backend keeps
 --      full access and nothing server-side changes.
---   2. Supabase's PostgREST endpoint, reachable with the anon key that ships
---      inside the mobile app. With RLS OFF this path could read/write EVERY
---      user's rows. Enabling RLS closes it: the `anon` role gets no policy at
---      all (fully denied), and an `authenticated` user can touch only rows that
---      match their own auth.uid(). The app uses PostgREST only for auth, never
---      for these tables, so the app is unaffected.
+--   2. Supabase's PostgREST endpoint, reachable with the public key that ships
+--      inside the mobile app. RLS is on and these tables have NO policies, so
+--      `anon` and `authenticated` (guests included) can't read or write them
+--      there. The app uses PostgREST only for auth, never for these tables, so
+--      every read and write goes through the API and its checks. The gym tables
+--      below work the same way.
 --
--- `create policy` is not idempotent and schema.sql re-runs in full on every
--- `npm run migrate`, so each policy is dropped-if-exists first.
+-- The old per-user "own rows" policies let a signed-in user write their own
+-- rows straight through PostgREST, skipping the API's validation and limits
+-- (forged scores, AI consent, oversized samples). They are dropped here so a
+-- re-run of this file removes them from an existing database.
 -- ---------------------------------------------------------------------------
 
 alter table profiles            enable row level security;
@@ -143,39 +149,6 @@ alter table raw_health_samples  enable row level security;
 alter table workouts            enable row level security;
 alter table daily_insights      enable row level security;
 
-drop policy if exists profiles_own on profiles;
-create policy profiles_own on profiles
-  for all to authenticated
-  using (auth.uid() = id) with check (auth.uid() = id);
-
-drop policy if exists push_tokens_own on push_tokens;
-create policy push_tokens_own on push_tokens
-  for all to authenticated
-  using (auth.uid() = user_id) with check (auth.uid() = user_id);
-
-drop policy if exists daily_metrics_own on daily_metrics;
-create policy daily_metrics_own on daily_metrics
-  for all to authenticated
-  using (auth.uid() = user_id) with check (auth.uid() = user_id);
-
-drop policy if exists raw_health_samples_own on raw_health_samples;
-create policy raw_health_samples_own on raw_health_samples
-  for all to authenticated
-  using (auth.uid() = user_id) with check (auth.uid() = user_id);
-
-drop policy if exists workouts_own on workouts;
-create policy workouts_own on workouts
-  for all to authenticated
-  using (auth.uid() = user_id) with check (auth.uid() = user_id);
-
-drop policy if exists daily_insights_own on daily_insights;
-create policy daily_insights_own on daily_insights
-  for all to authenticated
-  using (auth.uid() = user_id) with check (auth.uid() = user_id);
-
--- Supabase assigns anonymous users the authenticated role as well. These tables are
--- reached by guests only through the Express API, which enforces the guest limits
--- and allows the profile and manual weigh-in fields needed by setup and training.
 do $$
 declare
   table_name text;
@@ -183,13 +156,8 @@ begin
   foreach table_name in array array[
     'profiles', 'push_tokens', 'daily_metrics', 'raw_health_samples', 'workouts', 'daily_insights'
   ] loop
+    execute format('drop policy if exists %I on public.%I', table_name || '_own', table_name);
     execute format('drop policy if exists account_required on public.%I', table_name);
-    execute format(
-      'create policy account_required on public.%I as restrictive for all to authenticated
-       using ((select auth.jwt()) ->> ''is_anonymous'' is distinct from ''true'')
-       with check ((select auth.jwt()) ->> ''is_anonymous'' is distinct from ''true'')',
-      table_name
-    );
   end loop;
 end
 $$;

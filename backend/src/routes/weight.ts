@@ -59,6 +59,9 @@ router.post("/weight/health-choice", requireAccount, async (req, res) => {
   }
 
   const client = await pool.connect();
+  // Set when the rollback itself fails: the connection may still be inside the transaction, so
+  // it's destroyed instead of going back to the pool for the next request.
+  let rollbackFailed: Error | undefined;
   try {
     await client.query("begin");
     // Lock both rows in a consistent order so overlapping choices cannot hide both entries.
@@ -121,10 +124,13 @@ router.post("/weight/health-choice", requireAccount, async (req, res) => {
     await client.query("commit");
     res.sendStatus(204);
   } catch (err) {
-    await client.query("rollback");
+    // A failed rollback must not hide the original error.
+    await client.query("rollback").catch((rollbackErr: Error) => {
+      rollbackFailed = rollbackErr;
+    });
     throw err;
   } finally {
-    client.release();
+    client.release(rollbackFailed);
   }
 });
 

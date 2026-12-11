@@ -1,9 +1,16 @@
 // Regression tests for durable workout saves and replay after a dropped connection.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { ApiError } from "../api/api-error";
 import type { SaveResult } from "../api/training-sessions";
 import { localSessionDate } from "./session-format";
-import { pendingOneTapTemplateIds, WorkoutOutbox, type WorkoutSave } from "./workout-outbox";
+import {
+  healthWorkoutIdForSave,
+  pendingOneTapTemplateIds,
+  WorkoutOutbox,
+  type WorkoutSave,
+} from "./workout-outbox";
+import { HEALTH_WORKOUT_UNAVAILABLE, workoutSaveErrorAction } from "./workout-save-errors";
 
 const workout: WorkoutSave = {
   kind: "session",
@@ -21,6 +28,32 @@ const templateLog: WorkoutSave = {
   name: "Bouldering",
   startedAt: "2026-12-03T11:15:00.000Z",
   input: { kind: "timed", name: "Bouldering", durationSeconds: 1800, exercises: [], source: "one_tap" },
+};
+
+const healthTemplateLog: WorkoutSave = {
+  kind: "template",
+  clientId: "health-template-client",
+  templateId: "template-2",
+  name: "Chest + Triceps",
+  startedAt: "2026-12-11T17:05:00.000Z",
+  durationSeconds: 3120,
+  healthWorkoutId: "health-strength",
+};
+
+const healthTimedLog: WorkoutSave = {
+  ...templateLog,
+  clientId: "health-timed-client",
+  templateId: null,
+  name: "Kickboxing",
+  input: {
+    kind: "timed",
+    name: "Kickboxing",
+    activity: "Kickboxing",
+    durationSeconds: 2700,
+    source: "one_tap",
+    exercises: [],
+    healthWorkoutId: "health-timed",
+  },
 };
 
 const saved: SaveResult = { id: "session-1", newPrs: [], duplicate: false };
@@ -44,7 +77,7 @@ function openOutbox(
     onError: (error) => {
       if (error === wiped) return { kind: "discard" };
       if (error instanceof RangeError) return { kind: "reject", message: error.message };
-      return { kind: "retry" };
+      return workoutSaveErrorAction(error);
     },
   });
 }
@@ -251,4 +284,67 @@ test("only today's queued one-tap logs block Log for their template", () => {
   assert.deepEqual([...ids], ["template-1"]);
   assert.equal(pendingOneTapTemplateIds([{ save: templateLog }], "2026-12-04").size, 0);
   assert.equal(pendingOneTapTemplateIds([{ save: live }], day).size, 0);
+  const healthDay = localSessionDate(new Date(healthTemplateLog.startedAt));
+  assert.deepEqual(
+    [...pendingOneTapTemplateIds([{ save: healthTemplateLog }], healthDay)],
+    [healthTemplateLog.templateId],
+  );
+});
+
+test("both sorts of Health logs keep their workout ID, client ID and timing across an offline restart", async () => {
+  const data = stored();
+  const first = openOutbox(data, async () => {
+    throw new ApiError("offline", "Offline");
+  });
+  assert.equal(await first.submit(healthTemplateLog), null);
+  assert.equal(await first.submit(healthTimedLog), null);
+  const requests: WorkoutSave[] = [];
+  const reopened = openOutbox(data, async (request) => {
+    requests.push(request);
+    return { ...saved, duplicate: request.kind === "template" };
+  });
+  assert.equal(await reopened.sync(() => true), false);
+  assert.deepEqual(requests, [healthTemplateLog, healthTimedLog]);
+  assert.deepEqual(requests.map(healthWorkoutIdForSave), ["health-strength", "health-timed"]);
+  const snapshot = reopened.getSnapshot();
+  assert.equal(data.raw, "[]");
+  assert.equal(snapshot.revision, 2);
+  assert.deepEqual([...snapshot.resolvedHealthWorkoutIds], ["health-strength", "health-timed"]);
+  reopened.reconcileHealthWorkouts(new Set(["health-timed"]));
+  assert.deepEqual([...reopened.getSnapshot().resolvedHealthWorkoutIds], ["health-timed"]);
+  reopened.allowHealthWorkout("health-timed");
+  assert.equal(reopened.getSnapshot().resolvedHealthWorkoutIds.size, 0);
+});
+
+test("a Health workout linked on another device is dropped silently on tap", async () => {
+  const data = stored();
+  const outbox = openOutbox(data, async () => {
+    throw new ApiError("client", "Already linked.", 409, "health_workout_linked");
+  });
+  assert.equal(await outbox.submit(healthTemplateLog), null);
+  assert.equal(data.raw, "[]");
+  assert.equal(outbox.getSnapshot().revision, 1);
+  assert.equal(outbox.getSnapshot().healthWorkoutNotice, null);
+  assert.deepEqual([...outbox.getSnapshot().resolvedHealthWorkoutIds], ["health-strength"]);
+});
+
+test("a missing Health workout is dropped on replay and later workouts still sync", async () => {
+  const data = stored();
+  let online = false;
+  const outbox = openOutbox(data, async (save) => {
+    if (!online) throw new ApiError("offline", "Offline");
+    if (save === healthTimedLog) throw new ApiError("client", "Not found.", 404, "health_workout_not_found");
+    return saved;
+  });
+  assert.equal(await outbox.submit(healthTimedLog), null);
+  assert.equal(await outbox.submit(workout), null);
+  online = true;
+  assert.equal(await outbox.sync(() => true), false);
+  assert.equal(data.raw, "[]");
+  const snapshot = outbox.getSnapshot();
+  assert.equal(snapshot.revision, 2);
+  assert.deepEqual(snapshot.healthWorkoutNotice, { message: HEALTH_WORKOUT_UNAVAILABLE });
+  assert.deepEqual([...snapshot.resolvedHealthWorkoutIds], ["health-timed"]);
+  outbox.dismissHealthWorkoutNotice(snapshot.healthWorkoutNotice);
+  assert.equal(outbox.getSnapshot().healthWorkoutNotice, null);
 });

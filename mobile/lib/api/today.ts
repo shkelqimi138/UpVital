@@ -1,8 +1,18 @@
-// Client API wrapper for the Today screen: today's planned templates, what's logged today,
-// sessions this week and the last session (days/weeks in the user's timezone, weeks from Monday).
+// Client API wrapper for Today, including Apple Health workouts and planned and logged sessions.
 import { apiGet } from "./client";
 import type { SessionKind } from "./templates";
 import type { SessionDraft, SessionSummary } from "./training-sessions";
+
+export type HealthWorkoutSuggestion = {
+  workoutId: string;
+  workoutType: string;
+  kind: SessionKind;
+  startedAt: string;
+  durationSeconds: number | null;
+  calories: number | null;
+  avgHeartRate: number | null;
+  suggested: { templateId: string; name: string; kind: SessionKind } | null;
+};
 
 export type TodayOverview = {
   date: string;
@@ -27,6 +37,7 @@ export type TodayOverview = {
   }[];
   sessionsThisWeek: number;
   lastSession: SessionSummary | null;
+  fromHealth: HealthWorkoutSuggestion[];
 };
 
 export async function getToday(): Promise<TodayOverview> {

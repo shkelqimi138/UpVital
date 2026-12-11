@@ -3,8 +3,10 @@
 // built-in rows (user_id null) are readable by everyone, user rows only by their owner.
 import type { PoolClient } from "pg";
 import { pool } from "../../db";
+import { healthSessionSeconds } from "../health-match";
 import {
   E1RM_SQL,
+  LIMITS,
   buildDraft,
   detectNewPrs,
   type LastSet,
@@ -54,6 +56,10 @@ export class RequestError extends Error {
     super(message);
   }
 }
+
+/** Phase 6 error codes: the Health workout isn't the user's / is already logged as a session. */
+export const HEALTH_WORKOUT_NOT_FOUND = "health_workout_not_found";
+export const HEALTH_WORKOUT_LINKED = "health_workout_linked";
 
 /** A save prepared before "Delete my data": the app drops it instead of showing an error. */
 export const WORKOUT_DATA_DELETED = "workout_data_deleted";
@@ -440,14 +446,60 @@ export async function saveSession(
     const exerciseIds = input.exercises.map((e) => e.exerciseId);
     const names = await assertExercisesUsable(client, userId, exerciseIds, allowArchived);
 
+    // Phase 6: logging an Apple Health workout. Time and length come from the workout.
+    let startedAt = input.startedAt;
+    let durationSeconds = input.durationSeconds;
+    const healthWorkoutId = existingId === null ? input.healthWorkoutId : null;
+    if (healthWorkoutId !== null) {
+      // Lock order matches account deletion (user row, then their rows): without the key-share lock
+      // first, a delete holding the user row and waiting on this workout would deadlock with the
+      // session insert below, which needs the user row for its foreign key.
+      await client.query(`select 1 from auth.users where id = $1 for key share`, [userId]);
+      // FOR UPDATE: two saves for the same workout queue here; the second then sees the link.
+      const w = await client.query<{ start_date: Date; end_date: Date; duration_seconds: number | null }>(
+        `select start_date, end_date, duration_seconds::float as duration_seconds
+         from workouts where id = $1 and user_id = $2 for update`,
+        [healthWorkoutId, userId],
+      );
+      if (!w.rows[0]) {
+        throw new RequestError(404, "That Apple Health workout wasn't found.", HEALTH_WORKOUT_NOT_FOUND);
+      }
+      // A retry of a save that already went through returns that session, not "already logged".
+      // Checked after the lock, so a retry racing its own first attempt waits and then finds it.
+      if (input.clientId !== null) {
+        const done = await client.query(
+          `select id from training_sessions where user_id = $1 and client_id = $2`,
+          [userId, input.clientId],
+        );
+        if (done.rows[0]) {
+          const firstId: string = done.rows[0].id;
+          return { id: firstId, newPrs: await prsOfSavedSession(client, userId, firstId), duplicate: true };
+        }
+      }
+      const linked = await client.query(`select 1 from training_sessions where health_workout_id = $1`, [
+        healthWorkoutId,
+      ]);
+      if (linked.rows.length > 0) {
+        throw new RequestError(409, "This workout is already logged.", HEALTH_WORKOUT_LINKED);
+      }
+      const { start_date, end_date, duration_seconds } = w.rows[0];
+      startedAt = start_date.toISOString();
+      durationSeconds =
+        healthSessionSeconds(duration_seconds, start_date, end_date, LIMITS.maxDurationSeconds) ??
+        (input.kind === "timed" ? input.durationSeconds : null);
+      if (input.kind === "timed" && (durationSeconds === null || durationSeconds < 1)) {
+        throw new RequestError(400, "This workout has no length in Apple Health.");
+      }
+    }
+
     const values = [
       userId,
       input.kind,
       input.name,
       input.activity,
       input.templateId,
-      input.startedAt,
-      input.durationSeconds,
+      startedAt,
+      durationSeconds,
       input.notes,
       input.source,
     ];
@@ -458,11 +510,12 @@ export async function saveSession(
       // makes this wait for it to commit, so the follow-up select sees it.
       const r = await client.query(
         `insert into training_sessions
-           (user_id, kind, name, activity, template_id, started_at, duration_seconds, notes, source, client_id)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+           (user_id, kind, name, activity, template_id, started_at, duration_seconds, notes, source, client_id,
+            health_workout_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          on conflict (user_id, client_id) do nothing
          returning id`,
-        [...values, input.clientId],
+        [...values, input.clientId, healthWorkoutId],
       );
       if (r.rows.length === 0) {
         const existing = await client.query(
@@ -563,6 +616,21 @@ async function prsOfSavedSession(db: Db, userId: string, sessionId: string): Pro
   return detectNewPrs(exercises, prev).map((p) => ({ ...p, exerciseName: names.get(p.exerciseId) ?? "" }));
 }
 
+/** The session an earlier save with this clientId created, with that save's answer, or null. Lets a
+ *  retry succeed even if what it referred to (its template) is gone since the first save. */
+export async function findSavedSession(userId: string, clientId: string): Promise<SaveResult | null> {
+  return inTransaction(async (client) => {
+    await lockWorkoutWrites(client, userId);
+    const r = await client.query(`select id from training_sessions where user_id = $1 and client_id = $2`, [
+      userId,
+      clientId,
+    ]);
+    if (!r.rows[0]) return null;
+    const id: string = r.rows[0].id;
+    return { id, newPrs: await prsOfSavedSession(client, userId, id), duplicate: true };
+  });
+}
+
 export async function deleteSession(userId: string, id: string): Promise<boolean> {
   const r = await pool.query(`delete from training_sessions where id = $1 and user_id = $2`, [id, userId]);
   return (r.rowCount ?? 0) > 0;
@@ -634,9 +702,13 @@ export async function listSessions(
 
 export async function loadSession(userId: string, id: string) {
   const s = await pool.query(
-    `select id, kind, name, activity, template_id, started_at, duration_seconds, notes, source,
-            health_workout_id
-     from training_sessions where id = $1 and user_id = $2`,
+    `select s.id, s.kind, s.name, s.activity, s.template_id, s.started_at, s.duration_seconds, s.notes,
+            s.source, s.health_workout_id, w.id as linked_workout,
+            w.calories::float as health_calories, w.avg_heart_rate::float as health_avg_hr,
+            w.max_heart_rate::float as health_max_hr
+     from training_sessions s
+     left join workouts w on w.id = s.health_workout_id and w.user_id = s.user_id
+     where s.id = $1 and s.user_id = $2`,
     [id, userId],
   );
   if (s.rows.length === 0) return null;
@@ -666,6 +738,14 @@ export async function loadSession(userId: string, id: string) {
     notes: row.notes as string | null,
     source: row.source as string,
     healthWorkoutId: row.health_workout_id as string | null,
+    // Phase 6: what the Watch recorded for a session logged from an Apple Health workout.
+    health: row.linked_workout
+      ? {
+          calories: (row.health_calories as number | null) ?? null,
+          avgHeartRate: (row.health_avg_hr as number | null) ?? null,
+          maxHeartRate: (row.health_max_hr as number | null) ?? null,
+        }
+      : null,
     exercises: ex.rows.map((e) => ({
       exerciseId: e.exercise_id as string,
       name: e.name as string,

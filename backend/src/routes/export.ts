@@ -38,8 +38,8 @@ router.get("/export", requireAuth, async (req, res) => {
       [userId],
     ),
     pool.query(
-      `select workout_type, start_date, end_date, duration_seconds::float, calories::float,
-              avg_heart_rate::float, max_heart_rate::float, raw_data
+      `select id, workout_type, start_date, end_date, duration_seconds::float, calories::float,
+              avg_heart_rate::float, max_heart_rate::float, raw_data, session_prompt_dismissed_at
        from workouts where user_id = $1 order by start_date`,
       [userId],
     ),
@@ -47,6 +47,7 @@ router.get("/export", requireAuth, async (req, res) => {
     // Gym tracking: each logged session with its exercises and sets.
     pool.query(
       `select s.kind, s.name, s.activity, s.started_at, s.duration_seconds, s.notes, s.source,
+              s.health_workout_id,
               coalesce((
                 select json_agg(json_build_object(
                          'exercise', e.name, 'notes', se.notes,

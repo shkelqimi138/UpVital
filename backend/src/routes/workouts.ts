@@ -1,7 +1,8 @@
 import { Router } from "express";
 import { pool } from "../db";
 import { requireAccount } from "../middleware/auth";
-import { isYmd } from "../lib/validate";
+import { isUuid, isYmd } from "../lib/validate";
+import { HEALTH_WORKOUT_NOT_FOUND } from "../lib/training/training-store";
 import { getUserTimezone } from "../lib/timezone";
 
 const router = Router();
@@ -36,6 +37,26 @@ router.get("/workouts", requireAccount, async (req, res) => {
     params,
   );
   res.json({ workouts: result.rows });
+});
+
+// Phase 6: Dismiss on Today's "Log this workout?" card. Hides that Health workout from the card for
+// good; the workout itself stays. Idempotent.
+router.post("/workouts/:id/dismiss", requireAccount, async (req, res) => {
+  const notFound = { error: "That Apple Health workout wasn't found.", code: HEALTH_WORKOUT_NOT_FOUND };
+  if (!isUuid(req.params.id)) {
+    res.status(404).json(notFound);
+    return;
+  }
+  const result = await pool.query(
+    `update workouts set session_prompt_dismissed_at = coalesce(session_prompt_dismissed_at, now())
+     where id = $1 and user_id = $2`,
+    [req.params.id, req.userId],
+  );
+  if (!result.rowCount) {
+    res.status(404).json(notFound);
+    return;
+  }
+  res.sendStatus(204);
 });
 
 export default router;

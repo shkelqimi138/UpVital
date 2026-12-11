@@ -3,6 +3,7 @@
 // user's unit (kg or lb), stored as kg, and a weight the user didn't touch is sent back exactly as
 // stored. Limits mirror the server's (backend/src/lib/training/training.ts). Pure, so it's unit-tested.
 import type { SessionKind } from "../api/templates";
+import type { HealthWorkoutSuggestion } from "../api/today";
 import type { Session, SessionDraft, SessionInput, SetEntry } from "../api/training-sessions";
 import { fromDisplayWeight, toDisplayWeight, type WeightUnit } from "../units";
 import { newRowKey, parseDecimal, parseWhole } from "./template-form";
@@ -123,6 +124,20 @@ export function oneTapInput(draft: SessionDraft): SessionInput {
       notes,
       sets: sets.map((set) => ({ ...set, completed: true })),
     })),
+  };
+}
+
+/** Builds the one-tap session for a timed Health workout without a template. */
+export function timedHealthWorkoutInput(workout: HealthWorkoutSuggestion, label: string): SessionInput {
+  return {
+    kind: "timed",
+    name: label,
+    activity: label,
+    source: "one_tap",
+    startedAt: workout.startedAt,
+    durationSeconds: workout.durationSeconds,
+    healthWorkoutId: workout.workoutId,
+    exercises: [],
   };
 }
 

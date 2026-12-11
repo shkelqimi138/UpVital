@@ -8,6 +8,7 @@ import { parseSessionInput, parseTemplateInput } from "../lib/training/training"
 import {
   copyTemplate,
   createTemplate,
+  findSavedSession,
   findTemplate,
   listTemplates,
   saveSession,
@@ -114,6 +115,15 @@ router.post("/templates/:id/log", requireAuth, async (req, res) => {
     res.status(404).json(NOT_FOUND);
     return;
   }
+  // A retry of a log that already went through answers with that session, even if the template
+  // has been deleted since (its reply was lost to a timeout).
+  if (isUuid(req.body?.clientId)) {
+    const earlier = await findSavedSession(req.userId!, req.body.clientId.toLowerCase());
+    if (earlier) {
+      res.status(200).json(earlier);
+      return;
+    }
+  }
   const template = await findTemplate(pool, req.userId!, req.params.id);
   if (!template) {
     res.status(404).json(NOT_FOUND);
@@ -130,6 +140,8 @@ router.post("/templates/:id/log", requireAuth, async (req, res) => {
     durationSeconds: body.durationSeconds ?? draft.durationSeconds,
     source: "one_tap",
     clientId: body.clientId,
+    // Phase 6: logging an Apple Health workout; the server takes its time and length.
+    healthWorkoutId: body.healthWorkoutId,
     exercises: draft.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets })),
   });
   if (!parsed.ok) {

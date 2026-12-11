@@ -111,6 +111,7 @@ router.put("/training-sessions/:id", requireAuth, async (req, res) => {
     exercises: existing.exercises.map((e) => ({ exerciseId: e.exerciseId, notes: e.notes, sets: e.sets })),
     ...req.body,
     clientId: null, // only meaningful when creating
+    healthWorkoutId: null, // the Health link is set when creating and never changed by an edit
   };
   const parsed = parseSessionInput(merged);
   if (!parsed.ok) {

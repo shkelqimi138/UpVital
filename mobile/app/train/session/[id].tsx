@@ -226,6 +226,14 @@ export default function SessionScreen() {
   }
 
   const title = isNew ? "Log workout" : (session?.name ?? "Workout");
+  const health = session?.health;
+  const healthMetrics = health
+    ? [
+        health.avgHeartRate === null ? null : `Avg heart rate ${Math.round(health.avgHeartRate)} bpm`,
+        health.maxHeartRate === null ? null : `Max heart rate ${Math.round(health.maxHeartRate)} bpm`,
+        health.calories === null ? null : `${Math.round(health.calories)} kcal`,
+      ].filter(Boolean)
+    : [];
 
   if (notFound) {
     return (
@@ -263,6 +271,11 @@ export default function SessionScreen() {
         <Text style={[typography.body, { color: colors.textSecondary }]}>
           {formatSessionDay(session.startedAt)}, {formatTimeOfDay(session.startedAt)} ·{" "}
           {SOURCE_LABEL[session.source]}
+        </Text>
+      )}
+      {health && (
+        <Text style={[typography.body, { color: colors.textSecondary }]}>
+          {["From Apple Health", ...healthMetrics].join(" · ")}
         </Text>
       )}
 

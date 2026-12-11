@@ -14,7 +14,7 @@ import {
   toDisplayWeight,
   toPercent,
 } from "./units";
-import { DEFAULT_PREFERENCES, parsePreferences, unitSystemLabel } from "./preferences-core";
+import { DEFAULT_PREFERENCES, parsePreferences, resolveClock, unitSystemLabel } from "./preferences-core";
 import { validateGoals, validatePersonalInfo } from "./profile/profile-validation";
 
 describe("weight", () => {
@@ -86,6 +86,22 @@ describe("parsePreferences", () => {
       JSON.stringify({ theme: "light", weight: "stone", energy: "kJ", extra: 1 }),
     );
     assert.deepEqual(prefs, { ...DEFAULT_PREFERENCES, energy: "kJ" });
+  });
+
+  it("keeps a valid clock and defaults older saves to the phone's setting", () => {
+    assert.equal(parsePreferences(JSON.stringify({ clock: "24h" })).clock, "24h");
+    assert.equal(parsePreferences(JSON.stringify({ clock: "13h" })).clock, "auto");
+    assert.equal(parsePreferences(JSON.stringify({ weight: "lb" })).clock, "auto");
+  });
+});
+
+describe("resolveClock", () => {
+  it("uses the pick, or the phone's setting on auto", () => {
+    assert.equal(resolveClock("24h", false), true);
+    assert.equal(resolveClock("12h", true), false);
+    assert.equal(resolveClock("auto", true), true);
+    assert.equal(resolveClock("auto", false), false);
+    assert.equal(resolveClock("auto", null), null);
   });
 });
 

@@ -1,21 +1,26 @@
-// The device-side app preferences (units): types, defaults and the parsing of what was stored.
+// The device-side app preferences (units, clock): types, defaults and the parsing of what was stored.
 // Pure, so it's unit-tested; lib/preferences.ts holds the store. (There's no theme: the app is
 // dark-only; an older stored "theme" value is simply ignored.)
 import type { EnergyUnit, HeightUnit, TemperatureUnit, WeightUnit } from "./units";
+
+/** Clock for times of day: the phone's own 12/24-hour setting, or the user's pick. */
+export type ClockPreference = "auto" | "12h" | "24h";
 
 export type Preferences = {
   weight: WeightUnit;
   height: HeightUnit;
   energy: EnergyUnit;
   temperature: TemperatureUnit;
+  clock: ClockPreference;
 };
 
-/** Metric units. */
+/** Metric units, and the phone's own clock. */
 export const DEFAULT_PREFERENCES: Preferences = {
   weight: "kg",
   height: "cm",
   energy: "kcal",
   temperature: "C",
+  clock: "auto",
 };
 
 const ALLOWED: { [K in keyof Preferences]: readonly Preferences[K][] } = {
@@ -23,6 +28,7 @@ const ALLOWED: { [K in keyof Preferences]: readonly Preferences[K][] } = {
   height: ["cm", "ftin"],
   energy: ["kcal", "kJ"],
   temperature: ["C", "F"],
+  clock: ["auto", "12h", "24h"],
 };
 
 /** Stored JSON → preferences. Unknown or invalid fields fall back to the default, so a corrupt
@@ -58,4 +64,12 @@ export function unitSystemLabel(prefs: Preferences): "Metric" | "Imperial" | "Cu
   // Imperial = lb, ft/in, °F. Calories stay kcal in the US, so energy doesn't decide it.
   if (!metric[0] && !metric[1] && !metric[3]) return "Imperial";
   return "Custom";
+}
+
+/** 24-hour clock or not for a clock choice; "auto" follows the phone (`phoneUses24h`, null when the
+ *  phone doesn't say, which keeps the JS default). */
+export function resolveClock(clock: ClockPreference, phoneUses24h: boolean | null): boolean | null {
+  if (clock === "24h") return true;
+  if (clock === "12h") return false;
+  return phoneUses24h;
 }

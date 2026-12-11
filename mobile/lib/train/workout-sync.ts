@@ -4,6 +4,7 @@ import * as Network from "expo-network";
 import { useEffect, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { ApiError } from "../api/client";
+import { logTemplate } from "../api/templates";
 import { getWorkoutWriteVersion, saveWorkout } from "../api/training-sessions";
 import { useAuth } from "../auth/auth-context";
 import { clearLiveDraft, loadLiveDraft, saveLiveDraft } from "./live-storage";
@@ -38,7 +39,7 @@ export function getWorkoutOutbox(userId: string): WorkoutOutbox {
         ? (JSON.parse(raw) as { save: WorkoutSave; error?: string; writeVersion?: number }[])
         : [];
       return entries.map((entry) =>
-        entry.save.kind === "template"
+        entry.save.kind === "template" && !entry.save.healthWorkoutId
           ? {
               ...entry,
               error:
@@ -53,13 +54,23 @@ export function getWorkoutOutbox(userId: string): WorkoutOutbox {
     },
     getWriteVersion: () => getWorkoutWriteVersion(userId),
     send: async (save, writeVersion) => {
-      if (save.kind !== "session") throw new ApiError("client", "The original workout is unavailable.");
       const { clientId, startedAt } = save;
-      const result = await saveWorkout({ ...save.input, clientId, startedAt, writeVersion }, userId);
+      let result;
+      if (save.kind === "session") {
+        result = await saveWorkout({ ...save.input, clientId, startedAt, writeVersion }, userId);
+      } else {
+        const { templateId, durationSeconds, healthWorkoutId } = save;
+        if (!healthWorkoutId) throw new ApiError("client", "The original workout is unavailable.");
+        result = await logTemplate(
+          templateId,
+          { clientId, startedAt, durationSeconds, healthWorkoutId },
+          userId,
+        );
+      }
       if (!result?.id || !Array.isArray(result.newPrs)) {
         throw new Error("The server did not confirm the workout save.");
       }
-      if (save.input.source === "live") {
+      if (save.kind === "session" && save.input.source === "live") {
         // Also retire a draft if the app closed between persisting Finish and clearing the draft.
         await clearLiveDraft(userId, clientId);
       }
