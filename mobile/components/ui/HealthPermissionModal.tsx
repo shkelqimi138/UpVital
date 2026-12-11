@@ -46,7 +46,7 @@ const READS: { icon: IconName; title: string; detail: string }[] = [
 ];
 
 const REASSURANCE: { icon: IconName; text: string }[] = [
-  { icon: "leaf", text: "Read-only — Upvital never writes anything back to Apple Health." },
+  { icon: "leaf", text: "Read-only — UpVital never writes anything back to Apple Health." },
   { icon: "battery", text: "Private — encrypted, never sold, never used for ads." },
   { icon: "settings", text: "You're in control — disconnect anytime in Profile." },
 ];
@@ -88,7 +88,7 @@ export function HealthPermissionModal({
           </View>
           <Text style={[styles.title, { color: colors.textPrimary }]}>Connect Apple Health</Text>
           <Text style={[typography.bodyLarge, styles.subtitle, { color: colors.textSecondary }]}>
-            Upvital turns your health data into a daily score. Here's exactly what it reads and why.
+            UpVital turns your health data into a daily score. Here's exactly what it reads and why.
           </Text>
 
           <View style={styles.group}>
