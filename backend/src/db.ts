@@ -22,15 +22,47 @@ if (!process.env.DATABASE_URL) {
 //     cert is publicly trusted; no custom CA needed).
 // Either one flips `rejectUnauthorized` on. Leaving both unset keeps today's behavior, so
 // this change cannot break an existing deployment.
+/** Whether the connection URL carries any `ssl*` query option, checked on the decoded names so a
+ *  percent-encoded key (`ssl%6Dode`) is caught too. An unparseable query counts as "has options". */
+function urlHasSslOptions(url: string): boolean {
+  // Everything after the FIRST "?": a later literal "?" (e.g. inside an `options` value) must not
+  // hide the parameters that follow it.
+  const start = url.indexOf("?");
+  if (start === -1) return false;
+  const query = url.slice(start + 1);
+  try {
+    return [...new URLSearchParams(query).keys()].some((key) => key.toLowerCase().startsWith("ssl"));
+  } catch {
+    return true;
+  }
+}
+
 function buildSsl(): ConnectionOptions | false {
   // Local dev / test only: a bare local Postgres (e.g. a throwaway Docker container used by the
   // timezone-scoring test harness) speaks no SSL, and `rejectUnauthorized:false` still *requests*
   // it — the handshake then fails outright. This escape hatch turns SSL off entirely. Defaults
   // OFF, so production (which never sets it) is completely unaffected.
+  const caEnv = process.env.DATABASE_CA_CERT;
+  const caSet = !!caEnv?.trim();
+  // A leftover test flag must not quietly turn TLS off when a CA is configured.
+  if (caSet && process.env.DATABASE_SSL_DISABLE === "true") {
+    throw new Error("DATABASE_CA_CERT and DATABASE_SSL_DISABLE=true are both set. Unset one of them.");
+  }
   if (process.env.DATABASE_SSL_DISABLE === "true") return false;
-  const caEnv = process.env.DATABASE_CA_CERT?.trim();
-  if (caEnv) {
-    const ca = caEnv.startsWith("-----BEGIN") ? caEnv : readFileSync(caEnv, "utf8");
+  if (caEnv && caSet) {
+    // node-postgres lets SSL options in the URL (sslmode=…, sslrootcert=…) override the `ssl`
+    // option below, so `sslmode=no-verify` would silently drop the CA. Refuse to start instead.
+    if (urlHasSslOptions(process.env.DATABASE_URL ?? "")) {
+      throw new Error(
+        "DATABASE_CA_CERT is set but DATABASE_URL also has ssl options (e.g. sslmode=…), which " +
+          "would override it. Remove the ssl options from DATABASE_URL.",
+      );
+    }
+    // Inline PEM pasted as one line with literal "\n" (common in env-var UIs) gets its real line
+    // breaks back; otherwise it fails to parse and every query fails verification. A file path
+    // is used exactly as given.
+    const pem = caEnv.trim();
+    const ca = pem.startsWith("-----BEGIN") ? pem.replace(/\\n/g, "\n") : readFileSync(caEnv, "utf8");
     return { ca, rejectUnauthorized: true };
   }
   if (process.env.DATABASE_SSL_STRICT === "true") {
