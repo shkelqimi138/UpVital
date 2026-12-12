@@ -46,7 +46,7 @@ export function workoutKind(workoutType: string | null | undefined): HealthWorko
 export const OVERLAP_MARGIN_MS = 15 * 60 * 1000;
 /** A session logged without a length is treated as this long. */
 export const DEFAULT_SESSION_MS = 60 * 60 * 1000;
-/** Longest session the app stores (LIMITS.maxDurationSeconds in lib/training.ts). */
+/** Longest session the app stores (LIMITS.maxDurationSeconds in lib/training/training.ts). */
 export const MAX_SESSION_SECONDS = 86400;
 /** The most cards Today shows. */
 export const MAX_SUGGESTIONS = 5;

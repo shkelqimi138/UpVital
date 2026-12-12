@@ -4,8 +4,8 @@ import { pool } from "../db";
 import { supabaseAdmin } from "../supabase";
 import { requireAccount, requireAuth } from "../middleware/auth";
 import { canonicalEmail } from "../lib/validate";
-import { revokeAppleSignIn } from "../lib/apple-revoke";
-import { inTransaction, lockWorkoutWrites, RequestError } from "../lib/training-store";
+import { revokeAppleSignIn } from "../lib/account/apple-revoke";
+import { inTransaction, lockWorkoutWrites, RequestError } from "../lib/training/training-store";
 import {
   checkMergeSource,
   parseGuestId,
@@ -13,8 +13,8 @@ import {
   unverifiedSub,
   wantsDiscard,
   wantsOnlyIfEmpty,
-} from "../lib/merge-guest";
-import { findMergeReceipt, hasSavedData, mergeOrDiscardGuest } from "../lib/merge-guest-store";
+} from "../lib/account/merge-guest";
+import { findMergeReceipt, hasSavedData, mergeOrDiscardGuest } from "../lib/account/merge-guest-store";
 
 const router = Router();
 
@@ -101,7 +101,7 @@ If this wasn't you, reset your password from the app right away and reply to thi
 // Deletes the Supabase Auth user; every app table's FK is `references auth.users(id) on delete
 // cascade`, so this removes all of the user's data in one shot. Requires the caller to re-type
 // their own email (verified server-side) as a deliberate confirmation. Apple-ID accounts also send
-// a fresh Apple authorization code so the Sign in with Apple link is revoked (lib/apple-revoke.ts).
+// a fresh Apple authorization code so the Sign in with Apple link is revoked (lib/account/apple-revoke.ts).
 // Guests have no email: the app confirms with an alert instead, and no closure email is sent.
 router.delete("/account", requireAuth, async (req, res) => {
   const typed = typeof req.body?.email === "string" ? canonicalEmail(req.body.email) : "";

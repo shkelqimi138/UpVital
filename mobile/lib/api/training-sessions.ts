@@ -106,7 +106,7 @@ export async function getWorkoutWriteVersion(userId: string): Promise<number> {
 }
 
 /** The server's answer to a session that names a template that's gone — deleted, maybe on another
- *  device (backend/src/lib/training-store.ts, saveSession). */
+ *  device (backend/src/lib/training/training-store.ts, saveSession). */
 const UNKNOWN_TEMPLATE = "Unknown template.";
 
 /**

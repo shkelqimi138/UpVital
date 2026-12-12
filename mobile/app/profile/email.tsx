@@ -8,7 +8,7 @@ import {
   PrimaryButton,
   ProfilePage,
 } from "../../components/profile/form";
-import { useAccount } from "../../components/profile/use-account";
+import { useAccount } from "../../lib/profile/use-account";
 import { useAnnouncedState, useScreenActiveRef } from "../../lib/hooks/announce";
 import { requestEmailChange } from "../../lib/auth/auth-actions";
 import { authErrorMessage, validateEmailChange } from "../../lib/auth/auth-errors";

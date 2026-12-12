@@ -1,7 +1,7 @@
 // API route for reading and updating the user's profile (GET/PATCH /profile)
 import { Router } from "express";
 import { pool } from "../db";
-import { ACCOUNT_REQUIRED, ACCOUNT_REQUIRED_MESSAGE } from "../lib/guest";
+import { ACCOUNT_REQUIRED, ACCOUNT_REQUIRED_MESSAGE } from "../lib/account/guest";
 import { isHealthBirthdate, isUnderMinAge, MIN_AGE } from "../lib/min-age";
 import { requireAccount, requireAuth } from "../middleware/auth";
 

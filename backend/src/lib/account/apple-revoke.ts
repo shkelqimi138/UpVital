@@ -1,7 +1,7 @@
 // Revokes a user's Sign in with Apple link when they delete their account (Apple's account-deletion
 // rule for apps that offer Sign in with Apple). The app gets a fresh authorization code from Apple
 // right before deleting; we swap it for a token and revoke that, which also removes UpVital from
-// the user's "Sign in with Apple" list in iOS Settings. Uses the Apple key (lib/apple-jwt.ts);
+// the user's "Sign in with Apple" list in iOS Settings. Uses the Apple key (apple-jwt.ts);
 // without it, it logs and skips.
 import { appleKey, signAppleJwt } from "./apple-jwt";
 

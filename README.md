@@ -1,28 +1,18 @@
 # UpVital
 
-Turn Apple Health data into a daily longevity snapshot: Recovery, Sleep, Stress and an overall Daily
-score, a biological-age estimate, an opt-in AI insight and an AI coach.
+UpVital is an iOS gym tracker for planning, logging, and reviewing workouts. It can also connect
+to Apple Health for health trends, daily scores, and an opt-in AI coach.
 
 Website: [upvital.app](https://upvital.app). iOS app, App Store release in preparation.
 
-## About
-
-UpVital is an iOS app that reads the metrics Apple Watch and iPhone already record in Apple Health and
-turns them into daily scores, trends and a biological-age estimate. Scores are computed server-side
-from sleep, heart rate, HRV, resting heart rate and activity. An optional, opt-in AI layer adds a short
-daily insight delivered by push and a coach chat grounded in the user's recent data.
-
 ## Features
 
-- Daily Recovery, Sleep, Stress and overall Daily scores as ring gauges, with a 7-day comparison
-- Score detail sheets with the contributing metrics and trends
-- Biological-age and pace-of-aging estimate
-- Health tiles (heart rate, HRV, blood oxygen, body temperature, body fat) and activity (steps,
-  active energy, day strain, workouts)
-- Opt-in AI daily insight by push and an AI coach chat
-- Caffeine tracking with a half-life decay model, and local air quality
-- iOS Home Screen widgets and an Apple Watch app with complications
-- Email/password and Sign in with Apple, data export, and account deletion
+- Workout templates and a Today plan, with live or manual logging, rest timers, and offline saves
+- Training history, exercise progress, personal records, and manual weigh-ins
+- Start as a guest and back up workouts with email/password or Sign in with Apple
+- Optional Apple Health sync, daily scores and trends, biological age, caffeine, and air quality
+- Opt-in daily AI insights and Coach, iOS widgets, and an Apple Watch app with complications
+- Data export and account deletion
 
 ## Tech stack
 
@@ -31,6 +21,21 @@ Backend: Node, Express, TypeScript, node-postgres.
 Data and auth: Supabase (Postgres and Auth, row-level security).
 AI: Anthropic Claude (Haiku), opt-in only.
 Infrastructure: Railway (API), Cloudflare (DNS and Pages), Resend (email).
+
+## Repository layout
+
+| Path | Purpose |
+| --- | --- |
+| `mobile/app/` | Expo Router routes, including Today, Train, Health, Coach, Profile, and account flows |
+| `mobile/components/` | Feature components and shared UI |
+| `mobile/lib/` | Typed API clients, feature logic, shared hooks, and tests next to the code |
+| `mobile/ios/` and `mobile/modules/` | Native app, Watch, widgets, and the Expo widget bridge |
+| `backend/src/routes/` | Express API routes |
+| `backend/src/lib/` | Backend logic, including the `training/` and `account/` modules |
+| `backend/db/` | PostgreSQL schema and Supabase SQL hooks |
+| `backend/scripts/` and `backend/email-templates/` | Operator scripts and Supabase Auth email templates |
+| `web/` | Static Cloudflare Pages site and its deployed assets |
+| `.github/workflows/ci.yml` | Backend and mobile checks |
 
 ## Getting started
 

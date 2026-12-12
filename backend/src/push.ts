@@ -2,7 +2,7 @@
 // service in between. Device tokens are the phone's APNs tokens (hex), registered via POST /push-token.
 import { connect, constants, type ClientHttp2Session, type ClientHttp2Stream } from "node:http2";
 import { pool } from "./db";
-import { appleKey, signAppleJwt } from "./lib/apple-jwt";
+import { appleKey, signAppleJwt } from "./lib/account/apple-jwt";
 import { isApnsDeviceToken } from "./lib/validate";
 
 const TOPIC = process.env.APNS_TOPIC || "com.upvital.app";

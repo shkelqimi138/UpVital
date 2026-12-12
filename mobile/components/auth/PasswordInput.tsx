@@ -10,7 +10,7 @@ import {
   type TextInputProps,
   type TextStyle,
 } from "react-native";
-import { Icon } from "./Icon";
+import { Icon } from "../ui/Icon";
 
 type PasswordInputProps = Omit<TextInputProps, "secureTextEntry" | "style"> & {
   /** The screen's own input style (glass on auth, themed elsewhere). */

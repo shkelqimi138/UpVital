@@ -5,7 +5,6 @@
   "dependencies": {
     "@expo/metro-runtime": "~57.0.5",
     "@expo/vector-icons": "^15.0.2",
-    "@gorhom/bottom-sheet": "^5.2.14",
     "@kingstinct/react-native-healthkit": "^14.0.2",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@shopify/react-native-skia": "2.6.2",

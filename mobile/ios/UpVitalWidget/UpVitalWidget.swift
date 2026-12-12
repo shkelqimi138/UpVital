@@ -2,7 +2,7 @@ import SwiftUI
 import WidgetKit
 
 // UpVital Home Screen widget. Reads today's scores from the shared App Group (written by
-// the app) and renders them as rings that match the in-app ScoreRing: full track, progress
+// the app) and renders them as full rings with a track, progress
 // sweeping clockwise from 12 o'clock, rounded cap, value centered. Rings are colored by
 // metric (not by score), exactly like the Home screen: Recovery green, Sleep indigo,
 // Stress amber, Daily green.

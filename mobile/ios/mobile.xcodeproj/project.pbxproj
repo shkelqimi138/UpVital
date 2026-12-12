@@ -162,6 +162,17 @@
 			path = UpVitalWatchComplications;
 			sourceTree = "<group>";
 		};
+		9C42E9843AF2675D18B04CE1 /* UpVitalWatchShared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+			);
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = UpVitalWatchShared;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -261,6 +272,7 @@
 				52442D54304C852C00CBB8EC /* UpVitalWidget */,
 				52442D71304CA4FA00CBB8EC /* UpVitalWatch Watch App */,
 				52442D8E304CA96800CBB8EC /* UpVitalWatchComplications */,
+				9C42E9843AF2675D18B04CE1 /* UpVitalWatchShared */,
 				83CBBA001A601CBA00E9B192 /* Products */,
 				2D16E6871FA4F8E400B85C8A /* Frameworks */,
 				5B456D6C651284448E5ED723 /* Pods */,
@@ -364,6 +376,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				52442D71304CA4FA00CBB8EC /* UpVitalWatch Watch App */,
+				9C42E9843AF2675D18B04CE1 /* UpVitalWatchShared */,
 			);
 			name = "UpVitalWatch Watch App";
 			productName = "UpVitalWatch Watch App";
@@ -384,6 +397,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				52442D8E304CA96800CBB8EC /* UpVitalWatchComplications */,
+				9C42E9843AF2675D18B04CE1 /* UpVitalWatchShared */,
 			);
 			name = UpVitalWatchComplicationsExtension;
 			productName = UpVitalWatchComplicationsExtension;

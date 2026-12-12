@@ -1,7 +1,7 @@
 // Checks for the Profile's Personal info and Goals pages, in the user's chosen units, so the
 // user reads a sentence instead of the API's developer-facing error. Limits mirror
 // backend/src/routes/profile.ts (stored values: cm, kg, kcal). Pure, so it's unit-tested.
-import { isUnderMinAge, MIN_AGE } from "./health/min-age";
+import { isUnderMinAge, MIN_AGE } from "../health/min-age";
 import {
   type EnergyUnit,
   fromDisplayEnergy,
@@ -10,7 +10,7 @@ import {
   toDisplayEnergy,
   toDisplayWeight,
   type WeightUnit,
-} from "./units";
+} from "../units";
 
 export const MAX_DISPLAY_NAME = 200;
 // The app asks for at least 1,000 so a slip ("81") can't become the goal; the API still takes 1+.

@@ -8,7 +8,7 @@ import { getWorkouts, Workout } from "../../lib/api/workouts";
 import { useTheme } from "../../lib/theme";
 import { usePreferences } from "../../lib/preferences";
 import { toDisplayEnergy, UNIT_LABEL } from "../../lib/units";
-import { workoutLabel } from "../../lib/workout-labels";
+import { workoutLabel } from "../../lib/health/workout-labels";
 import { formatDateTime } from "../../lib/format-time";
 
 function formatDuration(seconds: number | null): string {

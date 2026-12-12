@@ -123,3 +123,10 @@ export const dark: ColorTokens = {
   accent: { ...accent },
   status: { ...status },
 };
+
+/** The shared 0–100 color bands for score gauges and charts. */
+export function scoreBandColor(value: number, accent: ColorTokens["accent"]): string {
+  if (value >= 70) return accent.green;
+  if (value >= 40) return accent.yellow;
+  return accent.red;
+}

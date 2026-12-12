@@ -3,8 +3,8 @@
 // Used by POST /account/merge-guest and GET /account/has-data in routes/account.ts. Health data
 // never needs moving: guests can't upload it.
 import type { PoolClient } from "pg";
-import { pool } from "../db";
-import { lockWorkoutWrites, RequestError, workoutWriteVersion } from "./training-store";
+import { pool } from "../../db";
+import { lockWorkoutWrites, RequestError, workoutWriteVersion } from "../training/training-store";
 
 type Db = Pick<PoolClient, "query">;
 

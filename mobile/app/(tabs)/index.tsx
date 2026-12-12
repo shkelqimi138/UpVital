@@ -49,7 +49,7 @@ import {
 } from "../../lib/train/health-dismiss-store";
 import { HEALTH_WORKOUT_UNAVAILABLE } from "../../lib/train/workout-save-errors";
 import { useWorkoutOutbox } from "../../lib/train/workout-sync";
-import { workoutLabel } from "../../lib/workout-labels";
+import { workoutLabel } from "../../lib/health/workout-labels";
 
 /** How long "Dismissed … · Undo" stays before the dismiss is sent. */
 const DISMISS_UNDO_MS = 5_000;

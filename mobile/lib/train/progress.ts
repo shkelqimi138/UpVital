@@ -5,7 +5,7 @@ import { fromDisplayWeight, toDisplayWeight, type WeightUnit } from "../units";
 import { localSessionDate } from "./session-format";
 import { parseDecimal } from "./template-form";
 
-/** Mirrors the server's checks on a PR entered by hand (backend lib/training.ts LIMITS). */
+/** Mirrors the server's checks on a PR entered by hand (backend/src/lib/training/training.ts LIMITS). */
 export const PR_LIMITS = { maxWeightKg: 1000, maxReps: 100, notes: 500, earliest: "2000-01-01" } as const;
 
 export type ProgressRange = "3m" | "1y" | "all";

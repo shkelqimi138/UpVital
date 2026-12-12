@@ -2,7 +2,7 @@
 // Apple. Apple-ID sign-ins have no email/password to change (Apple owns both), so Password and Email
 // are shown only for email/password accounts; deleting an Apple account also revokes the Apple link.
 // Follows the live session, so Profile updates as soon as a guest logs in from the sheet.
-import { useAuth } from "../../lib/auth/auth-context";
+import { useAuth } from "../auth/auth-context";
 
 export function useAccount(): { email: string | null; isPasswordAccount: boolean; isAppleAccount: boolean } {
   const user = useAuth().session?.user;

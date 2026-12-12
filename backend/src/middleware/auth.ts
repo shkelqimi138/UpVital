@@ -3,7 +3,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { supabaseAdmin } from "../supabase";
 import { jwtSessionId } from "../lib/validate";
-import { isGuestUser, rejectGuests } from "../lib/guest";
+import { isGuestUser, rejectGuests } from "../lib/account/guest";
 
 declare global {
   namespace Express {

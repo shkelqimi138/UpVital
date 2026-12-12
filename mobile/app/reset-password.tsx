@@ -12,8 +12,8 @@ import {
   View,
 } from "react-native";
 import { authErrorMessage, PASSWORD_RULE_HINT, validatePasswordReset } from "../lib/auth/auth-errors";
-import { DismissKeyboard } from "../components/ui/DismissKeyboard";
-import { PasswordInput } from "../components/ui/PasswordInput";
+import { DismissKeyboard } from "../components/auth/DismissKeyboard";
+import { PasswordInput } from "../components/auth/PasswordInput";
 import { useAuth } from "../lib/auth/auth-context";
 import { clearGuestStash, keepGuestForMerge, readGuestStashes } from "../lib/auth/guest-merge";
 import { oncePerCode } from "../lib/auth/reset-exchange";

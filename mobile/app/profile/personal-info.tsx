@@ -18,7 +18,7 @@ import { useAnnouncedState, useScreenActiveRef } from "../../lib/hooks/announce"
 import { friendlyMessage } from "../../lib/api/client";
 import { usePreferences } from "../../lib/preferences";
 import { getProfile, updateProfile } from "../../lib/api/profile";
-import { validatePersonalInfo } from "../../lib/profile-validation";
+import { validatePersonalInfo } from "../../lib/profile/profile-validation";
 import { spacing } from "../../lib/theme";
 import { cmToFeetInches, feetInchesToCm, fromDisplayWeight, toDisplayWeight } from "../../lib/units";
 import { getWeightEntries, type WeightEntry } from "../../lib/api/weight";

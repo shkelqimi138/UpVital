@@ -1,7 +1,7 @@
 // Text and actions for an Apple Health workout card on Today.
 import type { SessionKind, Template } from "../api/templates";
 import type { HealthWorkoutSuggestion } from "../api/today";
-import { workoutLabel } from "../workout-labels";
+import { workoutLabel } from "../health/workout-labels";
 import { formatSessionDay, formatTimeOfDay } from "./session-format";
 
 type PrimaryAction =

@@ -1,16 +1,10 @@
 import { StyleSheet, Text, View } from "react-native";
-import { useTheme, type ColorTokens } from "../../lib/theme";
+import { scoreBandColor, useTheme } from "../../lib/theme";
 
 type TrendBarChartProps = {
   data: { label: string; value: number | null; isToday?: boolean }[]; // value expected 0-100
   height?: number;
 };
-
-function bandColor(value: number, accent: ColorTokens["accent"]): string {
-  if (value >= 70) return accent.green;
-  if (value >= 40) return accent.yellow;
-  return accent.red;
-}
 
 // Color-banded trend bars. Built with plain Views rather than
 // Victory Native's <Bar> — that component paints a whole series in one color, and per-bar
@@ -21,7 +15,7 @@ export function TrendBarChart({ data, height = 140 }: TrendBarChartProps) {
     <View style={[styles.row, { height: height + 40 }]}>
       {data.map((d, i) => {
         const barHeight = d.value === null ? 2 : Math.max(4, (d.value / 100) * height);
-        const color = d.value === null ? colors.border : bandColor(d.value, colors.accent);
+        const color = d.value === null ? colors.border : scoreBandColor(d.value, colors.accent);
         return (
           <View key={i} style={styles.col}>
             <Text style={[styles.valueLabel, { color }]}>{d.value !== null ? Math.round(d.value) : ""}</Text>

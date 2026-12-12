@@ -2,7 +2,7 @@ import { Router } from "express";
 import { pool } from "../db";
 import { requireAccount } from "../middleware/auth";
 import { isUuid, isYmd } from "../lib/validate";
-import { HEALTH_WORKOUT_NOT_FOUND } from "../lib/training-store";
+import { HEALTH_WORKOUT_NOT_FOUND } from "../lib/training/training-store";
 import { getUserTimezone } from "../lib/timezone";
 
 const router = Router();

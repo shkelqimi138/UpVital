@@ -1,6 +1,6 @@
 // Pure logic for gym tracking: request parsing/validation, estimated 1-rep max, PR detection and the
 // "last weights" prefill used by one-tap logging. No DB, no network — unit-tested in training.test.ts.
-import { isUuid, isYmd } from "./validate";
+import { isUuid, isYmd } from "../validate";
 
 export type SessionKind = "strength" | "timed";
 export type SessionSource = "manual" | "one_tap" | "live";

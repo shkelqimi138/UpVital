@@ -26,7 +26,7 @@ import {
 } from "../../lib/theme";
 import { usePreferences } from "../../lib/preferences";
 import { toDisplayEnergy, UNIT_LABEL } from "../../lib/units";
-import { workoutLabel } from "../../lib/workout-labels";
+import { workoutLabel } from "../../lib/health/workout-labels";
 import { getWorkouts, Workout } from "../../lib/api/workouts";
 
 /** Hour labels under the effort chart. */

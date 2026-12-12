@@ -7,7 +7,7 @@ import { useAnnouncedState, useScreenActiveRef } from "../../lib/hooks/announce"
 import { friendlyMessage } from "../../lib/api/client";
 import { usePreferences } from "../../lib/preferences";
 import { getProfile, updateProfile } from "../../lib/api/profile";
-import { validateGoals } from "../../lib/profile-validation";
+import { validateGoals } from "../../lib/profile/profile-validation";
 import { fromDisplayEnergy, fromDisplayWeight, toDisplayEnergy, toDisplayWeight } from "../../lib/units";
 
 export default function GoalsScreen() {

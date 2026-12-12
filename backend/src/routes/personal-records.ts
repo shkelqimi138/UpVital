@@ -5,7 +5,7 @@ import { pool } from "../db";
 import { requireAuth } from "../middleware/auth";
 import { isUuid, isYmd } from "../lib/validate";
 import { getUserTimezone } from "../lib/timezone";
-import { parsePersonalRecordInput } from "../lib/training";
+import { parsePersonalRecordInput } from "../lib/training/training";
 import {
   bestByExercise,
   listManualRecords,
@@ -14,7 +14,7 @@ import {
   sendRequestError,
   usableExercises,
   type ManualRecordCursor,
-} from "../lib/training-store";
+} from "../lib/training/training-store";
 
 const router = Router();
 

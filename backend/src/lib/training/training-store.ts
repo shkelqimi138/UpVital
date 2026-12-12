@@ -1,9 +1,9 @@
 // Database access for gym tracking (exercises, templates, training sessions, PRs). Routes stay thin:
-// they parse input with lib/training.ts and call these. Every query is scoped to the user —
+// they parse input with training.ts and call these. Every query is scoped to the user —
 // built-in rows (user_id null) are readable by everyone, user rows only by their owner.
 import type { PoolClient } from "pg";
-import { pool } from "../db";
-import { healthSessionSeconds } from "./health-match";
+import { pool } from "../../db";
+import { healthSessionSeconds } from "../health-match";
 import {
   E1RM_SQL,
   LIMITS,
