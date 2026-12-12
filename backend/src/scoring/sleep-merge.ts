@@ -77,3 +77,13 @@ export function mergeNight(records: SleepRecord[]): NightTotals {
     awakeMinutes: m("AWAKE"),
   };
 }
+
+/** Sample standard deviation of the nights' sleep-onset times (minutes past noon), or null with
+ *  fewer than 3 usable nights. Pure, so it's unit-tested (sleep-merge.test.ts). */
+export function onsetStdDev(onsets: readonly (number | null)[]): number | null {
+  const values = onsets.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+  if (values.length < 3) return null;
+  const mean = values.reduce((a, b) => a + b, 0) / values.length;
+  const variance = values.reduce((a, b) => a + (b - mean) ** 2, 0) / (values.length - 1);
+  return Math.sqrt(variance);
+}

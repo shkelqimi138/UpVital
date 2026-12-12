@@ -1,8 +1,9 @@
-// Unit tests for mergeNight (sleep-merge.ts): overlapping sleep records count once.
+// Unit tests for mergeNight (sleep-merge.ts): overlapping sleep records count once; and for
+// onsetStdDev, the bedtime-consistency spread.
 // Run with `npm test` (backend) — pure functions, no DB, no network.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mergeNight, type SleepRecord } from "./sleep-merge";
+import { mergeNight, onsetStdDev, type SleepRecord } from "./sleep-merge";
 
 const T0 = Date.UTC(2026, 9, 17, 0, 0); // 2026-10-17 00:00 UTC
 const at = (minute: number) => T0 + minute * 60_000;
@@ -62,5 +63,17 @@ describe("mergeNight", () => {
     const t = mergeNight([rec("CORE", 10, 10), rec("REM", 50, 40), rec("7", 0, 60)]);
     assert.equal(t.asleepMinutes, 0);
     assert.equal(t.inBedMinutes, 0);
+  });
+});
+
+describe("onsetStdDev", () => {
+  it("needs 3 usable nights", () => {
+    assert.equal(onsetStdDev([600, 620]), null);
+    assert.equal(onsetStdDev([600, null, 620, NaN]), null);
+  });
+
+  it("returns the sample standard deviation as a number", () => {
+    const sd = onsetStdDev([600, 620, 640]);
+    assert.equal(sd, 20);
   });
 });

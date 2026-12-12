@@ -1,6 +1,6 @@
 // Sleep metrics (duration, efficiency, stages) from HealthKit sleep intervals
 import { pool } from "../db";
-import { mergeNight, type SleepRecord } from "./sleep-merge";
+import { mergeNight, onsetStdDev, type SleepRecord } from "./sleep-merge";
 
 const CONSISTENCY_WINDOW_DAYS = 14;
 const ASLEEP_STAGES = new Set(["ASLEEP", "CORE", "DEEP", "REM"]);
@@ -73,8 +73,12 @@ export async function computeSleepMetrics(
     bucket.records.push({ stage, start: start.getTime(), end: end.getTime() });
 
     if (ASLEEP_STAGES.has(stage)) {
-      const onset: number = row.onset_minutes;
-      if (bucket.onsetMinutes === null || onset < bucket.onsetMinutes) bucket.onsetMinutes = onset;
+      // `extract(epoch …)` is numeric on Postgres 14+, which pg returns as a string: convert it, or
+      // the consistency mean below concatenates strings and every sleep-based score becomes NaN.
+      const onset = Number(row.onset_minutes);
+      if (Number.isFinite(onset) && (bucket.onsetMinutes === null || onset < bucket.onsetMinutes)) {
+        bucket.onsetMinutes = onset;
+      }
     }
     if (bucket.earliestStart === null || start < bucket.earliestStart) bucket.earliestStart = start;
     if (bucket.latestEnd === null || end > bucket.latestEnd) bucket.latestEnd = end;
@@ -88,13 +92,7 @@ export async function computeSleepMetrics(
 
   const totalInBedMinutes = night.inBedMinutes > 0 ? night.inBedMinutes : night.asleepMinutes;
 
-  const onsetValues = [...buckets.values()].map((b) => b.onsetMinutes).filter((v): v is number => v !== null);
-  let bedtimeConsistencyStdDevMinutes: number | null = null;
-  if (onsetValues.length >= 3) {
-    const mean = onsetValues.reduce((a, b) => a + b, 0) / onsetValues.length;
-    const variance = onsetValues.reduce((a, b) => a + (b - mean) ** 2, 0) / (onsetValues.length - 1);
-    bedtimeConsistencyStdDevMinutes = Math.sqrt(variance);
-  }
+  const bedtimeConsistencyStdDevMinutes = onsetStdDev([...buckets.values()].map((b) => b.onsetMinutes));
 
   return {
     totalAsleepMinutes: night.asleepMinutes,
