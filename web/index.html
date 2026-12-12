@@ -3,20 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="UpVital turns your Apple Health data into a daily longevity snapshot - Recovery, Sleep, Stress and Daily scores, an AI coach, and biological age.">
+<meta name="description" content="UpVital is a gym tracker for iPhone: weekday workout templates, one-tap logging, PRs that track themselves, and Apple Health workouts turned into logged sessions. No account needed to start.">
 <meta property="og:title" content="UpVital">
-<meta property="og:description" content="Your Apple Health data, turned into a daily longevity snapshot.">
+<meta property="og:description" content="Log your workout in one tap. Weekday templates, automatic PRs, and Apple Health workouts that log themselves.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://upvital.app/">
 <meta property="og:image" content="https://upvital.app/og-image.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="UpVital - wake up to a number that means something. The UpVital website and the app's daily score on an iPhone.">
+<meta property="og:image:alt" content="UpVital - log your workout in one tap. The UpVital app on an iPhone.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="UpVital">
-<meta name="twitter:description" content="Your Apple Health data, turned into a daily longevity snapshot.">
+<meta name="twitter:description" content="Log your workout in one tap. Weekday templates, automatic PRs, and Apple Health workouts that log themselves.">
 <meta name="twitter:image" content="https://upvital.app/og-image.jpg">
-<title>UpVital - Your daily longevity score from Apple Health</title>
+<title>UpVital - Log your workout in one tap</title>
 <meta name="theme-color" content="#0C6B3C">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2316A34A'/%3E%3Cpath d='M6 17h4l3-8 4 14 3-8h6' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
@@ -344,8 +344,8 @@
       UpVital
     </div>
     <div class="nav-links">
-      <a class="plain" href="#inside">What's inside</a>
-      <a class="plain" href="#coach">AI coach</a>
+      <a class="plain" href="#training">Training</a>
+      <a class="plain" href="#health-workouts">Apple Health</a>
       <a class="plain" href="/privacy" data-modal="privacy">Privacy</a>
       <a class="plain" href="/terms" data-modal="terms">Terms</a>
       <a class="plain" href="#" data-contact>Contact</a>
@@ -358,19 +358,19 @@
   <div class="hero-glow"></div>
   <div class="wrap hero-grid">
     <div>
-      <span class="eyebrow">Longevity · iOS · Apple Health</span>
-      <h1>Wake up to a number that <span class="g">means something.</span></h1>
-      <p class="lede">UpVital reads your Apple Health data and computes your Recovery, Sleep, Stress, and overall Daily score every morning - then hands you one clear insight and an AI coach that already knows your trends.</p>
+      <span class="eyebrow">Gym tracker · iOS · Apple Health</span>
+      <h1>Log your workout <span class="g">in one tap.</span></h1>
+      <p class="lede">Plan your week with templates, log today's session with a single tap, and let UpVital keep your PRs and progress. Start straight away - no account needed.</p>
       <div class="hero-cta">
         <span class="btn btn-primary" data-appstore-link aria-disabled="true" style="opacity:.55;cursor:default;pointer-events:none"><svg aria-hidden="true"><use href="#i-apple"/></svg>Coming soon</span>
-        <a class="btn btn-ghost" href="#inside">See what's inside</a>
+        <a class="btn btn-ghost" href="#training">See what's inside</a>
       </div>
       <p class="cta-note">Currently in <b>TestFlight beta</b> - App Store link coming soon.</p>
     </div>
 
     <!-- App snapshot -->
     <div class="phone reveal">
-      <img class="shot" src="screenshots/home-600.webp" srcset="screenshots/home-600.webp 600w, screenshots/home-900.webp 900w" sizes="(max-width: 385px) 78vw, 300px" width="600" height="1304" alt="UpVital dashboard - today's Daily Score with Recovery, Sleep and Stress rings" fetchpriority="high">
+      <img class="shot" src="screenshots/home-600.webp" srcset="screenshots/home-600.webp 600w, screenshots/home-900.webp 900w" sizes="(max-width: 385px) 78vw, 300px" width="600" height="1305" alt="UpVital Today screen - an Apple Health strength workout ready to log as Legs, with today's planned workout" fetchpriority="high">
     </div>
   </div>
 </header>
@@ -382,23 +382,73 @@
       <div class="sec-head reveal">
         <span class="eyebrow">The app</span>
         <h2>Every screen, built to be read at a glance</h2>
-        <p class="lede">Your health, your effort, and an AI coach that already knows your trends - in one calm, dark interface.</p>
+        <p class="lede">Today's plan, your training history and your progress - in one calm, dark interface.</p>
       </div>
       <div class="shots-row">
-        <div class="phone sm reveal"><img class="shot" src="screenshots/health-600.webp" srcset="screenshots/health-600.webp 600w, screenshots/health-900.webp 900w" sizes="(max-width: 338px) 74vw, 250px" width="600" height="1304" alt="Health metrics with trend sparklines" loading="lazy" decoding="async"></div>
-        <div class="phone sm reveal"><img class="shot" src="screenshots/activity-600.webp" srcset="screenshots/activity-600.webp 600w, screenshots/activity-900.webp 900w" sizes="(max-width: 338px) 74vw, 250px" width="600" height="1304" alt="Activity - daily strain gauge and effort through the day" loading="lazy" decoding="async"></div>
-        <div class="phone sm reveal"><img class="shot" src="screenshots/coach-600.webp" srcset="screenshots/coach-600.webp 600w, screenshots/coach-900.webp 900w" sizes="(max-width: 338px) 74vw, 250px" width="600" height="1304" alt="AI coach with data-driven daily suggestions" loading="lazy" decoding="async"></div>
+        <div class="phone sm reveal"><img class="shot" src="screenshots/train-templates-600.webp" srcset="screenshots/train-templates-600.webp 600w, screenshots/train-templates-900.webp 900w" sizes="(max-width: 338px) 74vw, 250px" width="600" height="1305" alt="Workout templates - Push, Pull, Legs and Kickboxing, each on its training days" loading="lazy" decoding="async"></div>
+        <div class="phone sm reveal"><img class="shot" src="screenshots/train-600.webp" srcset="screenshots/train-600.webp 600w, screenshots/train-900.webp 900w" sizes="(max-width: 338px) 74vw, 250px" width="600" height="1305" alt="Training history with each session's exercises and volume" loading="lazy" decoding="async"></div>
+        <div class="phone sm reveal"><img class="shot" src="screenshots/progress-600.webp" srcset="screenshots/progress-600.webp 600w, screenshots/progress-900.webp 900w" sizes="(max-width: 338px) 74vw, 250px" width="600" height="1305" alt="Bench Press progress - estimated one-rep max climbing over three months" loading="lazy" decoding="async"></div>
       </div>
     </div>
   </section>
 
-  <!-- THE MORNING SNAPSHOT -->
+  <!-- TRAINING -->
+  <section id="training">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">Training</span>
+        <h2>Plan the week, log the day</h2>
+        <p class="lede">Give each template its days - Push on Monday, Legs on Wednesday - and Today shows what's planned. Log it in one tap with last time's weights, or start it live and tick off sets as you go.</p>
+      </div>
+      <div class="metrics">
+        <div class="metric reveal"><span class="chip" style="background:var(--c-hrv-soft)"><svg style="color:var(--brand)"><use href="#i-gauge"/></svg></span><div><div class="mt">Weekday templates</div><div class="md">Your own or ready-made starters, each on the days you train them.</div></div></div>
+        <div class="metric reveal"><span class="chip" style="background:var(--c-cal-soft)"><svg style="color:var(--c-cal)"><use href="#i-flame"/></svg></span><div><div class="mt">One-tap logging</div><div class="md">Logs the template with your last sets, with Undo right there for 5 seconds.</div></div></div>
+        <div class="metric reveal"><span class="chip" style="background:var(--c-heart-soft)"><svg style="color:var(--c-heart)"><use href="#i-pulse"/></svg></span><div><div class="mt">Live sessions</div><div class="md">A timer and a set-by-set checklist while you train.</div></div></div>
+        <div class="metric reveal"><span class="chip" style="background:var(--c-sleep-soft)"><svg style="color:var(--c-sleep)"><use href="#i-moon"/></svg></span><div><div class="mt">Timed sessions</div><div class="md">Kickboxing, yoga, HIIT - logged by length, not sets.</div></div></div>
+        <div class="metric reveal"><span class="chip" style="background:var(--c-steps-soft)"><svg style="color:var(--c-steps)"><use href="#i-plug"/></svg></span><div><div class="mt">Works offline</div><div class="md">No signal in the gym? Logs wait on your phone and sync later.</div></div></div>
+        <div class="metric reveal"><span class="chip" style="background:var(--c-temp-soft)"><svg style="color:var(--c-temp)"><use href="#i-scale"/></svg></span><div><div class="mt">Your units</div><div class="md">kg or lb, and 12- or 24-hour times.</div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FROM APPLE HEALTH -->
+  <section id="health-workouts" style="background:var(--surface-2)">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">From Apple Health</span>
+        <h2>Your Watch workout, logged as the right session</h2>
+        <p class="lede">Track a strength workout on Apple Watch and UpVital asks "Log as Chest + Triceps?" - matched to that day's template. One tap logs it with the real start time and length, plus your heart rate and calories.</p>
+      </div>
+      <div class="insight-block">
+        <div class="ink-card reveal">
+          <span class="eyebrow">Today · From Apple Health</span>
+          <h3>Traditional Strength Training · 52 min</h3>
+          <p>Log as Push? Your Monday template, with the start time and length from your Watch.</p>
+          <div class="chat">
+            <div class="bubble ai">Logged Push · Avg heart rate 118 bpm · 310 kcal</div>
+          </div>
+        </div>
+        <div class="insight-side">
+          <div class="fact reveal">
+            <div class="big">Automatic PRs</div>
+            <div class="cap"><strong style="color:var(--ink)">Every session counts.</strong> New bests are spotted as you log, with a history for each exercise.</div>
+          </div>
+          <div class="fact reveal">
+            <div class="big">Progress</div>
+            <div class="cap"><strong style="color:var(--ink)">See it climb.</strong> Weights over time and your body-weight trend, in kg or lb.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- HEALTH, OPTIONAL -->
   <section id="inside">
     <div class="wrap">
       <div class="sec-head reveal">
-        <span class="eyebrow">The morning snapshot</span>
-        <h2>Four scores, computed while you sleep</h2>
-        <p class="lede">Each morning UpVital turns the night's data into scores you can actually act on - built from sleep stages, heart rate, HRV, and activity, and refined as the models learn your baseline.</p>
+        <span class="eyebrow">Health, when you want it</span>
+        <h2>Recovery, sleep and stress from Apple Health</h2>
+        <p class="lede">Sign in and connect Apple Health to add daily Recovery, Sleep, Stress and Daily scores, your vitals, and an AI coach that answers with your own trends. Entirely optional - the gym tracker works without it.</p>
       </div>
       <div class="scores">
         <div class="score-card reveal">
@@ -407,7 +457,7 @@
             <span class="num" style="color:var(--brand)">82</span>
           </div>
           <h3>Recovery</h3>
-          <p>How ready your body is today, from overnight HRV and resting heart rate.</p>
+          <p>How ready you are to train, from overnight HRV and resting heart rate.</p>
         </div>
         <div class="score-card reveal">
           <div style="position:relative;width:66px;height:66px">
@@ -415,7 +465,7 @@
             <span class="num" style="color:var(--c-sleep)">79</span>
           </div>
           <h3>Sleep</h3>
-          <p>Duration and stage quality - deep, REM, core and time awake.</p>
+          <p>Duration and stages - deep, REM, core and time awake.</p>
         </div>
         <div class="score-card reveal">
           <div style="position:relative;width:66px;height:66px">
@@ -423,7 +473,7 @@
             <span class="num" style="color:var(--c-cal)">Low</span>
           </div>
           <h3>Stress</h3>
-          <p>Physiological load through the day, tracked from your heart-rate signal.</p>
+          <p>Load through the day, from your heart-rate signal and training.</p>
         </div>
         <div class="score-card reveal">
           <div style="position:relative;width:66px;height:66px">
@@ -431,64 +481,7 @@
             <span class="num" style="color:var(--brand)">84</span>
           </div>
           <h3>Daily</h3>
-          <p>One headline number that ties recovery, sleep and strain together.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- SIGNALS -->
-  <section style="background:var(--surface-2)">
-    <div class="wrap">
-      <div class="sec-head reveal">
-        <span class="eyebrow">Every signal, one place</span>
-        <h2>The vitals behind the scores</h2>
-        <p class="lede">UpVital reads the metrics that matter from Apple Health and keeps them together - no ten apps, no exporting. This build adds blood oxygen and body temperature.</p>
-      </div>
-      <div class="metrics">
-        <div class="metric reveal"><span class="chip" style="background:var(--c-heart-soft)"><svg style="color:var(--c-heart)"><use href="#i-heart"/></svg></span><div><div class="mt">Resting heart rate</div><div class="md">Your daily resting bpm and its trend line.</div></div></div>
-        <div class="metric reveal"><span class="chip" style="background:var(--c-hrv-soft)"><svg style="color:var(--c-hrv)"><use href="#i-pulse"/></svg></span><div><div class="mt">Heart rate variability</div><div class="md">Overnight HRV - the core input to Recovery.</div></div></div>
-        <div class="metric reveal"><span class="chip" style="background:var(--c-sleep-soft)"><svg style="color:var(--c-sleep)"><use href="#i-drop"/></svg></span><div><div class="mt">Blood oxygen <span class="tag-new">New</span></div><div class="md">SpO₂ readings from Apple Watch, tracked over time.</div></div></div>
-        <div class="metric reveal"><span class="chip" style="background:var(--c-temp-soft)"><svg style="color:var(--c-temp)"><use href="#i-temp"/></svg></span><div><div class="mt">Body temperature <span class="tag-new">New</span></div><div class="md">Wrist temperature trends, in °C.</div></div></div>
-        <div class="metric reveal"><span class="chip" style="background:var(--c-sleep-soft)"><svg style="color:var(--c-sleep)"><use href="#i-moon"/></svg></span><div><div class="mt">Sleep &amp; stages</div><div class="md">Deep, REM, core and awake, night by night.</div></div></div>
-        <div class="metric reveal"><span class="chip" style="background:var(--c-steps-soft)"><svg style="color:var(--c-steps)"><use href="#i-steps"/></svg></span><div><div class="mt">Steps &amp; activity</div><div class="md">Daily movement and intraday activity.</div></div></div>
-        <div class="metric reveal"><span class="chip" style="background:var(--c-cal-soft)"><svg style="color:var(--c-cal)"><use href="#i-flame"/></svg></span><div><div class="mt">Active calories</div><div class="md">Energy burned, feeding your strain.</div></div></div>
-        <div class="metric reveal"><span class="chip" style="background:var(--c-sleep-soft)"><svg style="color:var(--c-sleep)"><use href="#i-scale"/></svg></span><div><div class="mt">Body composition</div><div class="md">Weight and body-fat % from a connected scale.</div></div></div>
-        <div class="metric reveal"><span class="chip" style="background:var(--c-cal-soft)"><svg style="color:var(--c-cal)"><use href="#i-coffee"/></svg></span><div><div class="mt">Caffeine</div><div class="md">Active mg on board, with a half-life curve.</div></div></div>
-        <div class="metric reveal"><span class="chip" style="background:var(--c-temp-soft)"><svg style="color:var(--c-temp)"><use href="#i-wind"/></svg></span><div><div class="mt">Local air quality</div><div class="md">Air quality where you are, from your location.</div></div></div>
-        <div class="metric reveal"><span class="chip" style="background:var(--c-hrv-soft)"><svg style="color:var(--c-hrv)"><use href="#i-pulse"/></svg></span><div><div class="mt">Strain</div><div class="md">How hard your day taxed your body.</div></div></div>
-        <div class="metric reveal"><span class="chip" style="background:var(--c-hrv-soft)"><svg style="color:var(--brand)"><use href="#i-gauge"/></svg></span><div><div class="mt">Trends</div><div class="md">7, 30 and 90-day views of every metric.</div></div></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- AI COACH + INSIGHT -->
-  <section id="coach">
-    <div class="wrap">
-      <div class="sec-head reveal">
-        <span class="eyebrow">Insight &amp; coaching</span>
-        <h2>An AI coach that has read your data</h2>
-        <p class="lede">Every morning UpVital writes one personalized insight from your own numbers. Have a question? The coach answers with your trends in hand - not generic advice.</p>
-      </div>
-      <div class="insight-block">
-        <div class="ink-card reveal">
-          <span class="eyebrow">Today's insight</span>
-          <h3>Your recovery is up 11% this week</h3>
-          <p>Three nights of 7h+ sleep lifted your overnight HRV. You're primed for a harder session today - just keep an eye on that afternoon caffeine, which has been landing after 4pm.</p>
-          <div class="chat">
-            <div class="bubble me">Why is my sleep score lower than last week?</div>
-            <div class="bubble ai">You're sleeping about the same total time, but deep sleep dropped ~18 min a night and you woke more often after 3am. Later screen time or that evening espresso are the usual culprits.</div>
-          </div>
-        </div>
-        <div class="insight-side">
-          <div class="fact reveal">
-            <div class="big">−4 yrs</div>
-            <div class="cap"><strong style="color:var(--ink)">Biological age.</strong> UpVital estimates how old your body reads from your metrics - and whether the trend is going your way.</div>
-          </div>
-          <div class="fact reveal">
-            <div class="big">Every morning</div>
-            <div class="cap"><strong style="color:var(--ink)">A fresh readout.</strong> Scores and insight recompute overnight, so the app is current the moment you open it.</div>
-          </div>
+          <p>One number that ties recovery, sleep and strain together.</p>
         </div>
       </div>
     </div>
@@ -500,13 +493,13 @@
       <div class="sec-head reveal">
         <span class="eyebrow">Your data</span>
         <h2>It stays yours</h2>
-        <p class="lede">Apple Health powers everything - and it's entirely under your control.</p>
+        <p class="lede">Start without an account, connect Apple Health only if you want to - and leave whenever you like.</p>
       </div>
       <div class="privacy">
         <div class="pcard reveal">
           <svg class="pi" aria-hidden="true"><use href="#i-plug"/></svg>
           <h3>Opt-in by design</h3>
-          <p>Connecting Apple Health is optional and prompted only when you choose. Nothing syncs until you say so.</p>
+          <p>No account needed to start: your workouts are saved on our server and you can back them up to an account anytime. Apple Health is optional and only connects when you choose.</p>
         </div>
         <div class="pcard reveal">
           <svg class="pi" aria-hidden="true"><use href="#i-lock"/></svg>
@@ -526,8 +519,8 @@
   <section id="get">
     <div class="wrap">
       <div class="cta-band reveal">
-        <h2>Start your morning with a number.</h2>
-        <p>Install UpVital, connect Apple Health, and watch your first scores appear in seconds.</p>
+        <h2>Your next workout, one tap away.</h2>
+        <p>Install UpVital, pick a template for today, and log it - no sign-up first.</p>
         <span class="btn btn-primary" data-appstore-link aria-disabled="true" style="opacity:.55;cursor:default;pointer-events:none"><svg aria-hidden="true"><use href="#i-apple"/></svg>Coming soon</span>
         <p class="cta-note">In <b>TestFlight beta</b> today · App Store link coming soon</p>
       </div>
@@ -543,13 +536,14 @@
           <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="url(#lg)"/><path d="M8 19h3.2l2-8 3.4 12 2.2-9H24" fill="none" stroke="#04170D" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
           UpVital
         </div>
-        <p>Your Apple Health data, turned into a daily longevity snapshot.</p>
+        <p>A gym tracker for iPhone, with Apple Health when you want it.</p>
       </div>
       <div class="foot-links">
         <div class="foot-col">
           <h3>Product</h3>
-          <a href="#inside">What's inside</a>
-          <a href="#coach">AI coach</a>
+          <a href="#training">Training</a>
+          <a href="#health-workouts">Apple Health</a>
+          <a href="#inside">Health scores</a>
           <a href="#get">Install</a>
         </div>
         <div class="foot-col">
